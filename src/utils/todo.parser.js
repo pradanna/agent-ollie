@@ -57,7 +57,15 @@ function extractQuadrant(text, defaultQ = null) {
 
 function extractCategory(text) {
   const m = text.match(CATEGORY_RE);
-  return m ? m[1].toLowerCase() : null;
+  if (m) return m[1].toUpperCase();
+
+  // Automatic keyword-based classification
+  const t = text.toUpperCase();
+  if (/\bGENOSSYS\b/i.test(t)) return 'GENOSSYS';
+  if (/\bBIGGER\b/i.test(t)) return 'BIGGER';
+  if (/\bIELC\b/i.test(t)) return 'IELC';
+
+  return null;
 }
 
 function extractDueDate(text) {

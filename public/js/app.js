@@ -7,11 +7,12 @@ const API = '/api/tasks';
 const STATS_API = '/api/tasks/stats';
 
 // ─── State ────────────────────────────────────────────────────────────────────
-let tasks      = [];
-let inboxTasks = [];
-let filter     = 'active'; // active | done | all
-let editingId  = null;
-let dragId     = null;
+let tasks            = [];
+let inboxTasks       = [];
+let filter           = 'active'; // active | done | all
+let selectedCategory = ''; // empty means all
+let editingId        = null;
+let dragId           = null;
 
 // ─── Quadrant Config ──────────────────────────────────────────────────────────
 const QUADRANTS = [
@@ -43,6 +44,10 @@ async function loadTasks() {
     params.set('includeAll', 'true');
   }
   
+  if (selectedCategory) {
+    params.set('category', selectedCategory);
+  }
+  
   // Load board tasks
   tasks = await apiFetch(`${API}?${params}`);
 
@@ -53,6 +58,9 @@ async function loadTasks() {
     inboxParams.set('status', 'done');
   } else if (filter === 'all') {
     inboxParams.set('includeAll', 'true');
+  }
+  if (selectedCategory) {
+    inboxParams.set('category', selectedCategory);
   }
   inboxTasks = await apiFetch(`${API}?${inboxParams}`);
 
@@ -334,6 +342,12 @@ function openModal(defaultQ = 0) {
   document.getElementById('task-form').reset();
   const qRadio = document.querySelector(`input[name="quadrant"][value="${defaultQ}"]`);
   if (qRadio) qRadio.checked = true;
+
+  // Auto-populate category if filtering by category
+  if (selectedCategory) {
+    document.getElementById('task-cat-input').value = selectedCategory;
+  }
+
   document.getElementById('del-task-btn').style.display = 'none';
   document.getElementById('modal').classList.add('open');
   setTimeout(() => document.getElementById('task-title-input').focus(), 100);
@@ -405,8 +419,16 @@ function showToast(msg) {
 // ─── Filter ───────────────────────────────────────────────────────────────────
 function setFilter(f) {
   filter = f;
-  document.querySelectorAll('.filter-btn').forEach(b => {
+  document.querySelectorAll('.filter-btn[data-filter]').forEach(b => {
     b.classList.toggle('active', b.dataset.filter === f);
+  });
+  loadTasks();
+}
+
+function setCategory(cat) {
+  selectedCategory = cat;
+  document.querySelectorAll('.filter-btn.cat-filter').forEach(b => {
+    b.classList.toggle('active', (b.dataset.cat ?? '') === cat);
   });
   loadTasks();
 }
@@ -429,9 +451,14 @@ document.addEventListener('click', e => {
 
 // ─── Init ─────────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
-  // Filter buttons
-  document.querySelectorAll('.filter-btn').forEach(btn => {
+  // Status filter buttons
+  document.querySelectorAll('.filter-btn[data-filter]').forEach(btn => {
     btn.addEventListener('click', () => setFilter(btn.dataset.filter));
+  });
+
+  // Category filter buttons
+  document.querySelectorAll('.filter-btn.cat-filter').forEach(btn => {
+    btn.addEventListener('click', () => setCategory(btn.dataset.cat));
   });
 
   // Add task buttons (per quadrant)

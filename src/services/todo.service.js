@@ -134,15 +134,29 @@ async function listTasks(filter = {}) {
 }
 
 /**
- * Get inbox tasks (quadrant IS NULL).
+ * Get inbox tasks (quadrant IS NULL) with optional filters.
+ * @param {object} filter - { status?, category?, includeAll? }
  */
-async function getInboxTasks() {
+async function getInboxTasks(filter = {}) {
+  const conditions = ['quadrant IS NULL'];
+  const params     = [];
+
+  if (filter.status) {
+    conditions.push('status = ?');
+    params.push(filter.status);
+  } else if (!filter.includeAll) {
+    conditions.push("status IN ('pending', 'in_progress')");
+  }
+
+  if (filter.category) {
+    conditions.push('category = ?');
+    params.push(filter.category);
+  }
+
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   return query(
-    `SELECT * FROM tasks
-     WHERE quadrant IS NULL
-       AND status IN ('pending', 'in_progress')
-     ORDER BY created_at DESC`,
-    []
+    `SELECT * FROM tasks ${where} ORDER BY created_at DESC`,
+    params
   );
 }
 

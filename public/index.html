@@ -49,11 +49,21 @@
   </header>
 
   <!-- ── Filter Bar ───────────────────────────────────────────────────────── -->
-  <div class="filter-bar">
-    <label>Tampilkan:</label>
-    <button class="filter-btn active" data-filter="active">🔥 Aktif</button>
-    <button class="filter-btn" data-filter="done">✅ Selesai</button>
-    <button class="filter-btn" data-filter="all">📋 Semua</button>
+  <div class="filter-bar" style="flex-wrap: wrap; gap: 8px; align-items: center;">
+    <div style="display: flex; align-items: center; gap: 6px;">
+      <label>Tampilkan:</label>
+      <button class="filter-btn active" data-filter="active">🔥 Aktif</button>
+      <button class="filter-btn" data-filter="done">✅ Selesai</button>
+      <button class="filter-btn" data-filter="all">📋 Semua</button>
+    </div>
+    <div class="filter-sep"></div>
+    <div style="display: flex; align-items: center; gap: 6px;">
+      <label>Kategori:</label>
+      <button class="filter-btn cat-filter active" data-cat="">📂 Semua</button>
+      <button class="filter-btn cat-filter" data-cat="GENOSSYS">💻 GENOSSYS</button>
+      <button class="filter-btn cat-filter" data-cat="BIGGER">🖨️ BIGGER</button>
+      <button class="filter-btn cat-filter" data-cat="IELC">🛠️ IELC</button>
+    </div>
     <div class="filter-sep"></div>
     <span style="font-size:11px;color:var(--text-muted)">Drag &amp; drop untuk pindah kuadran</span>
   </div>

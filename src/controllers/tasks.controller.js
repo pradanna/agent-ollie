@@ -14,11 +14,15 @@ const logger = require('../utils/logger');
  */
 async function getTasks(req, res) {
   try {
-    const { quadrant, status, filter } = req.query;
+    const { quadrant, status, filter, category } = req.query;
     let tasks;
 
     if (filter === 'inbox') {
-      tasks = await todoService.getInboxTasks();
+      const opts = {};
+      if (status) opts.status = status;
+      if (category) opts.category = category;
+      opts.includeAll = req.query.includeAll === 'true';
+      tasks = await todoService.getInboxTasks(opts);
     } else if (filter === 'today') {
       tasks = await todoService.getDailyTasks();
     } else if (filter === 'week') {
@@ -27,6 +31,7 @@ async function getTasks(req, res) {
       const opts = {};
       if (quadrant !== undefined) opts.quadrant = Number(quadrant);
       if (status)   opts.status   = status;
+      if (category) opts.category = category;
       if (!status)  opts.includeAll = req.query.includeAll === 'true';
       tasks = await todoService.listTasks(opts);
     }
