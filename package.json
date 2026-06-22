@@ -1,0 +1,39 @@
+{
+  "name": "agent-ollie",
+  "version": "1.0.0",
+  "description": "Personal computer agent powered by WhatsApp (Baileys) + LM Studio local API",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon --ignore logs/* --ignore auth_info_baileys/* --ignore src/logs/* --ignore trade_state.json src/index.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "agent",
+    "whatsapp",
+    "baileys",
+    "lm-studio",
+    "automation"
+  ],
+  "author": "Pradana Mahendra",
+  "license": "ISC",
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.0.0-rc.9",
+    "axios": "^1.15.2",
+    "cheerio": "^1.2.0",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.4.1",
+    "morgan": "^1.10.1",
+    "node-schedule": "^2.1.1",
+    "node-webcam": "^0.8.2",
+    "pino": "^10.3.1",
+    "playwright": "^1.59.1",
+    "qrcode-terminal": "^0.12.0",
+    "screenshot-desktop": "^1.15.4"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}
