@@ -64,6 +64,7 @@ function extractCategory(text) {
   if (/\bGENOSSYS\b/i.test(t)) return 'GENOSSYS';
   if (/\bBIGGER\b/i.test(t)) return 'BIGGER';
   if (/\bIELC\b/i.test(t)) return 'IELC';
+  if (/\bBELAJAR\b|\bTUTORIAL\b|\bLEARN\b|\bKURSUS\b|\bCOURSE\b|\bSINAU\b/i.test(t)) return 'BELAJAR';
 
   return null;
 }
