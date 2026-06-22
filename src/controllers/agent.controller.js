@@ -1,16 +1,16 @@
 /**
  * Agent Controller
- * Handles agent-related HTTP endpoints: models, chat, Ollama integration.
+ * Handles agent-related HTTP endpoints: models, chat, Ollama integration, PC execution.
  */
 
 const ollamaService = require('../services/ollama.service');
 const executor = require('../services/executor.service');
-const { buildMessages } = require('../utils/prompt');
+const { buildMessages } = require('../prompts/chat.prompt');
 const logger = require('../utils/logger');
 
 /**
  * GET /agent/models
- * List all available models from LM Studio.
+ * List all available models from Ollama.
  */
 async function getModels(_req, res) {
   try {
@@ -18,16 +18,13 @@ async function getModels(_req, res) {
     res.json({ status: 'ok', data: result });
   } catch (err) {
     logger.error('Failed to list models', { message: err.message });
-    res.status(502).json({
-      status: 'error',
-      message: err.message,
-    });
+    res.status(502).json({ status: 'error', message: err.message });
   }
 }
 
 /**
  * POST /agent/chat
- * Send a chat message to LM Studio and return the AI response.
+ * Send a chat message to Ollama and return the AI response.
  * Body: { message: string, history?: array }
  */
 async function postChat(req, res) {
@@ -43,32 +40,20 @@ async function postChat(req, res) {
   try {
     const messages = buildMessages(message, history || []);
     const result = await ollamaService.chat(messages);
-
-    // Extract assistant reply
     const reply = result?.choices?.[0]?.message?.content || null;
-
-    res.json({
-      status: 'ok',
-      data: {
-        reply,
-        raw: result,
-      },
-    });
+    res.json({ status: 'ok', data: { reply, raw: result } });
   } catch (err) {
     logger.error('Chat request failed', { message: err.message });
-    res.status(502).json({
-      status: 'error',
-      message: err.message,
-    });
+    res.status(502).json({ status: 'error', message: err.message });
   }
 }
 
 /**
- * POST /agent/models/load
- * Load a model into LM Studio memory.
+ * POST /agent/models/pull
+ * Pull (download) a model via Ollama.
  * Body: { model: string }
  */
-async function postLoadModel(req, res) {
+async function postPullModel(req, res) {
   const { model } = req.body;
 
   if (!model || typeof model !== 'string') {
@@ -79,61 +64,24 @@ async function postLoadModel(req, res) {
   }
 
   try {
-    const result = await lmstudioService.loadModel(model);
+    const result = await ollamaService.pullModel(model);
     res.json({ status: 'ok', data: result });
   } catch (err) {
-    logger.error('Failed to load model', { message: err.message });
-    res.status(502).json({
-      status: 'error',
-      message: err.message,
-    });
+    logger.error('Failed to pull model', { message: err.message });
+    res.status(502).json({ status: 'error', message: err.message });
   }
 }
 
 /**
- * POST /agent/models/download
- * Start downloading a model.
- * Body: { model: string }
+ * GET /agent/health
+ * Check if Ollama is reachable.
  */
-async function postDownloadModel(req, res) {
-  const { model } = req.body;
-
-  if (!model || typeof model !== 'string') {
-    return res.status(400).json({
-      status: 'error',
-      message: 'Field "model" is required and must be a string.',
-    });
-  }
-
-  try {
-    const result = await lmstudioService.downloadModel(model);
-    res.json({ status: 'ok', data: result });
-  } catch (err) {
-    logger.error('Failed to download model', { message: err.message });
-    res.status(502).json({
-      status: 'error',
-      message: err.message,
-    });
-  }
-}
-
-/**
- * GET /agent/models/download/status/:jobId
- * Check download status.
- */
-async function getDownloadStatus(req, res) {
-  const { jobId } = req.params;
-
-  try {
-    const result = await lmstudioService.getDownloadStatus(jobId);
-    res.json({ status: 'ok', data: result });
-  } catch (err) {
-    logger.error('Failed to get download status', { message: err.message });
-    res.status(502).json({
-      status: 'error',
-      message: err.message,
-    });
-  }
+async function getOllamaHealth(_req, res) {
+  const ok = await ollamaService.healthCheck();
+  res.json({
+    status: ok ? 'ok' : 'error',
+    ollama: ok ? 'connected' : 'unreachable',
+  });
 }
 
 /**
@@ -167,7 +115,6 @@ async function postExecute(req, res) {
 
   try {
     let result;
-
     switch (action) {
       case 'open_app':
         result = await executor.openApp(params?.app || '');
@@ -204,20 +151,15 @@ async function postExecute(req, res) {
     res.json({ status: 'ok', action, data: result });
   } catch (err) {
     logger.error(`Action failed: ${action}`, { message: err.message });
-    res.status(400).json({
-      status: 'error',
-      action,
-      message: err.message,
-    });
+    res.status(400).json({ status: 'error', action, message: err.message });
   }
 }
 
 module.exports = {
   getModels,
   postChat,
-  postLoadModel,
-  postDownloadModel,
-  getDownloadStatus,
+  postPullModel,
+  getOllamaHealth,
   getSystemInfoEndpoint,
   postExecute,
 };
