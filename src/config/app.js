@@ -10,10 +10,10 @@ const config = {
   env: process.env.NODE_ENV || 'development',
   port: parseInt(process.env.PORT || '4700', 10),
 
-  // LM Studio
-  lmstudio: {
-    baseUrl: process.env.LMSTUDIO_BASE_URL || 'http://127.0.0.1:1234',
-    defaultModel: process.env.LMSTUDIO_DEFAULT_MODEL || '',
+  // Ollama (local AI)
+  ollama: {
+    baseUrl: process.env.OLLAMA_BASE_URL || 'http://localhost:11434',
+    model:   process.env.OLLAMA_MODEL    || 'llama3',
   },
 
   // WhatsApp

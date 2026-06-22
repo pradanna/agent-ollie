@@ -1,9 +1,9 @@
 /**
  * Agent Controller
- * Handles agent-related HTTP endpoints: models, chat, model loading, PC execution.
+ * Handles agent-related HTTP endpoints: models, chat, Ollama integration.
  */
 
-const lmstudioService = require('../services/lmstudio.service');
+const ollamaService = require('../services/ollama.service');
 const executor = require('../services/executor.service');
 const { buildMessages } = require('../utils/prompt');
 const logger = require('../utils/logger');
@@ -14,7 +14,7 @@ const logger = require('../utils/logger');
  */
 async function getModels(_req, res) {
   try {
-    const result = await lmstudioService.listModels();
+    const result = await ollamaService.listModels();
     res.json({ status: 'ok', data: result });
   } catch (err) {
     logger.error('Failed to list models', { message: err.message });
@@ -42,7 +42,7 @@ async function postChat(req, res) {
 
   try {
     const messages = buildMessages(message, history || []);
-    const result = await lmstudioService.chat(messages);
+    const result = await ollamaService.chat(messages);
 
     // Extract assistant reply
     const reply = result?.choices?.[0]?.message?.content || null;

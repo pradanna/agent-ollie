@@ -12,6 +12,7 @@ const { apiLimiter } = require('./middlewares/rateLimit.middleware');
 const registerRoutes = require('./routes');
 const { initDatabase } = require('./database/db');
 const { initWhatsApp } = require('./services/whatsapp.service');
+const ollamaService    = require('./services/ollama.service');
 
 // ─── App Initialization ───────────────────────────────────────────────────────
 
@@ -51,8 +52,17 @@ app.listen(config.port, async () => {
   logger.info(`🤖 Agent Ollie (Todo Edition) is running`);
   logger.info(`   Environment : ${config.env}`);
   logger.info(`   Port        : ${config.port}`);
-  logger.info(`   LM Studio   : ${config.lmstudio.baseUrl}`);
+  logger.info(`   Ollama      : ${config.ollama.baseUrl}`);
+  logger.info(`   Model       : ${config.ollama.model}`);
   logger.info(`   Health Check: http://localhost:${config.port}/health`);
+
+  // Check Ollama
+  const ollamaOk = await ollamaService.healthCheck();
+  if (ollamaOk) {
+    logger.info(`   ✅ Ollama   : Connected`);
+  } else {
+    logger.warn(`   ⚠️  Ollama  : Not reachable at ${config.ollama.baseUrl} — jalankan: ollama serve`);
+  }
 
   // Initialize Database
   try {

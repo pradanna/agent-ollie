@@ -13,7 +13,7 @@ const { Boom }   = require('@hapi/boom');
 const path       = require('path');
 const logger     = require('../utils/logger');
 const qrcode     = require('qrcode-terminal');
-const lmstudio   = require('./lmstudio.service');
+const ollama     = require('./ollama.service');
 const todoService = require('./todo.service');
 const { startTodoScheduler } = require('./todo.scheduler');
 const { buildMessages }   = require('../prompts/chat.prompt');
@@ -85,7 +85,7 @@ async function initWhatsApp() {
       } else if (connection === 'open') {
         connectionStatus = 'connected';
         isConnecting     = false;
-        logger.info('✅ Agent Ollie is ONLINE!');
+        logger.info('✅ Agent Ollie Todo is ONLINE!');
 
         // Build owner JID and start scheduler
         const ownerJid = `${OWNER_PHONE}@s.whatsapp.net`;
@@ -145,7 +145,7 @@ async function handleMessage(msg) {
     // ── Step 2: Fall back to AI (LM Studio) ─────────────────────────────────
     const history  = conversationHistory.get(senderJid) || [];
     const messages = buildMessages(text, history);
-    const result   = await lmstudio.chat(messages);
+    const result   = await ollama.chat(messages);
     const aiReply  = result?.choices?.[0]?.message?.content || '';
 
     updateHistory(senderJid, 'user', text);
