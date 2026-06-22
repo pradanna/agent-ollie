@@ -26,6 +26,7 @@ async function initDatabase() {
     connectionLimit: 10,
     queueLimit: 0,
     timezone: '+07:00', // WIB
+    dateStrings: true,
   });
 
   // Test connection

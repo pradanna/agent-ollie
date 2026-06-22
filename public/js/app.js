@@ -11,6 +11,9 @@ let tasks            = [];
 let inboxTasks       = [];
 let filter           = 'active'; // active | done | all
 let selectedCategory = ''; // empty means all
+let selectedProject  = ''; // empty means all
+let completedTodayTasks = [];
+let cachedProjects   = [];
 let editingId        = null;
 let dragId           = null;
 
@@ -48,6 +51,10 @@ async function loadTasks() {
     params.set('category', selectedCategory);
   }
   
+  if (selectedProject) {
+    params.set('project', selectedProject);
+  }
+  
   // Load board tasks
   tasks = await apiFetch(`${API}?${params}`);
 
@@ -62,11 +69,29 @@ async function loadTasks() {
   if (selectedCategory) {
     inboxParams.set('category', selectedCategory);
   }
+  if (selectedProject) {
+    inboxParams.set('project', selectedProject);
+  }
   inboxTasks = await apiFetch(`${API}?${inboxParams}`);
+
+  // Load completed today tasks
+  const completedParams = new URLSearchParams();
+  completedParams.set('filter', 'completed_today');
+  if (selectedCategory) {
+    completedParams.set('category', selectedCategory);
+  }
+  if (selectedProject) {
+    completedParams.set('project', selectedProject);
+  }
+  completedTodayTasks = await apiFetch(`${API}?${completedParams}`);
 
   renderBoard();
   renderInbox();
   renderTodayList();
+  renderCompletedToday();
+  
+  // Load projects stats list
+  await loadProjects();
 }
 
 async function loadStats() {
@@ -121,25 +146,46 @@ function renderInbox() {
   }
 }
 
+function getDueBadge(task) {
+  if (!task.due_date) return '';
+
+  const dueStr = task.due_date.split('T')[0];
+  const now = new Date();
+  const todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+
+  const dueParts = dueStr.split('-');
+  const todayParts = todayStr.split('-');
+
+  const dueD = new Date(dueParts[0], dueParts[1] - 1, dueParts[2]);
+  const todayD = new Date(todayParts[0], todayParts[1] - 1, todayParts[2]);
+
+  const diffTime = dueD - todayD;
+  const diff = Math.round(diffTime / 86400000);
+
+  const timeStr = task.due_time ? ` ${task.due_time.substring(0, 5)}` : '';
+
+  const label = diff < 0 ? `${Math.abs(diff)}h lalu`
+              : diff === 0 ? 'Hari ini'
+              : diff === 1 ? 'Besok'
+              : `${diff} hari`;
+
+  const cls = diff < 0 ? 'overdue' : diff <= 1 ? 'soon' : '';
+  return `<span class="due-badge ${cls}">📅 ${label}${timeStr}</span>`;
+}
+
 function renderInboxCard(task) {
   const isDone = task.status === 'done';
 
-  // Due date formatting
-  let dueBadge = '';
-  if (task.due_date) {
-    const due  = new Date(task.due_date);
-    const now  = new Date();
-    const diff = Math.ceil((due - now) / 86400000);
-    const label = diff < 0 ? `${Math.abs(diff)}h lalu`
-                : diff === 0 ? 'Hari ini'
-                : diff === 1 ? 'Besok'
-                : `${diff} hari`;
-    const cls = diff < 0 ? 'overdue' : diff <= 1 ? 'soon' : '';
-    dueBadge = `<span class="due-badge ${cls}">📅 ${label}</span>`;
-  }
+  const dueBadge = getDueBadge(task);
 
   const catBadge = task.category
     ? `<span class="cat-badge">#${task.category}</span>` : '';
+
+  const projBadge = task.project
+    ? `<span class="cat-badge" style="border-color: var(--q0); color: var(--q0); background: var(--q0-dim)">📁 ${escHtml(task.project)}</span>` : '';
+
+  const descHtml = task.description
+    ? `<div class="task-desc">${escHtml(task.description)}</div>` : '';
 
   return `
     <div class="inbox-card ${isDone ? 'done-card' : ''}"
@@ -156,8 +202,10 @@ function renderInboxCard(task) {
           <button class="task-btn del-btn"  data-action="delete" title="Hapus">🗑</button>
         </div>
       </div>
-      ${(catBadge || dueBadge) ? `
+      ${descHtml}
+      ${(catBadge || projBadge || dueBadge) ? `
       <div class="task-meta" style="margin-bottom: 0;">
+        ${projBadge}
         ${catBadge}
         ${dueBadge}
       </div>` : ''}
@@ -209,22 +257,16 @@ function renderTodayList() {
 function renderTodayCard(task) {
   const qClass = `q${task.quadrant}-card`;
 
-  // Due date formatting
-  let dueBadge = '';
-  if (task.due_date) {
-    const due  = new Date(task.due_date);
-    const now  = new Date();
-    const diff = Math.ceil((due - now) / 86400000);
-    const label = diff < 0 ? `${Math.abs(diff)}h lalu`
-                : diff === 0 ? 'Hari ini'
-                : diff === 1 ? 'Besok'
-                : `${diff} hari`;
-    const cls = diff < 0 ? 'overdue' : diff <= 1 ? 'soon' : '';
-    dueBadge = `<span class="due-badge ${cls}">📅 ${label}</span>`;
-  }
+  const dueBadge = getDueBadge(task);
 
   const catBadge = task.category
     ? `<span class="cat-badge">#${task.category}</span>` : '';
+
+  const projBadge = task.project
+    ? `<span class="cat-badge" style="border-color: var(--q0); color: var(--q0); background: var(--q0-dim)">📁 ${escHtml(task.project)}</span>` : '';
+
+  const descHtml = task.description
+    ? `<div class="task-desc">${escHtml(task.description)}</div>` : '';
 
   return `
     <div class="today-card ${qClass}"
@@ -237,8 +279,64 @@ function renderTodayCard(task) {
           <button class="task-btn edit-btn" data-action="edit" title="Edit">✏️</button>
         </div>
       </div>
-      ${(catBadge || dueBadge) ? `
+      ${descHtml}
+      ${(catBadge || projBadge || dueBadge) ? `
       <div class="task-meta" style="margin-bottom: 0;">
+        ${projBadge}
+        ${catBadge}
+        ${dueBadge}
+      </div>` : ''}
+    </div>`;
+}
+
+function renderCompletedToday() {
+  const container = document.getElementById('completed-today-list');
+  const badge     = document.getElementById('completed-today-badge');
+  if (!container) return;
+
+  if (badge) badge.textContent = completedTodayTasks.length;
+
+  if (completedTodayTasks.length === 0) {
+    container.innerHTML = `
+      <div class="completed-today-empty">
+        <div class="empty-icon">🎉</div>
+        Belum ada task selesai hari ini.
+      </div>`;
+  } else {
+    container.innerHTML = completedTodayTasks.map(t => renderCompletedTodayCard(t)).join('');
+    attachCardListeners(container);
+  }
+}
+
+function renderCompletedTodayCard(task) {
+  const qClass = `q${task.quadrant}-card`;
+
+  const dueBadge = getDueBadge(task);
+
+  const catBadge = task.category
+    ? `<span class="cat-badge">#${task.category}</span>` : '';
+
+  const projBadge = task.project
+    ? `<span class="cat-badge" style="border-color: var(--q0); color: var(--q0); background: var(--q0-dim)">📁 ${escHtml(task.project)}</span>` : '';
+
+  const descHtml = task.description
+    ? `<div class="task-desc">${escHtml(task.description)}</div>` : '';
+
+  return `
+    <div class="today-card ${qClass} done-card"
+         data-id="${task.id}"
+         draggable="true">
+      <div class="task-header" style="margin-bottom: 4px;">
+        <div class="task-title" style="font-size: 12px; text-decoration: line-through; color: var(--text-light);">${escHtml(task.title)}</div>
+        <div class="task-actions">
+          <button class="task-btn edit-btn" data-action="edit" title="Edit">✏️</button>
+          <button class="task-btn del-btn"  data-action="delete" title="Hapus">🗑</button>
+        </div>
+      </div>
+      ${descHtml}
+      ${(catBadge || projBadge || dueBadge) ? `
+      <div class="task-meta" style="margin-bottom: 0;">
+        ${projBadge}
         ${catBadge}
         ${dueBadge}
       </div>` : ''}
@@ -249,22 +347,33 @@ function renderTaskCard(task, qKey) {
   const isDone = task.status === 'done';
   const prog   = task.progress ?? 0;
 
-  // Due date formatting
-  let dueBadge = '';
-  if (task.due_date) {
-    const due  = new Date(task.due_date);
-    const now  = new Date();
-    const diff = Math.ceil((due - now) / 86400000);
-    const label = diff < 0 ? `${Math.abs(diff)}h lalu`
-                : diff === 0 ? 'Hari ini'
-                : diff === 1 ? 'Besok'
-                : `${diff} hari`;
-    const cls = diff < 0 ? 'overdue' : diff <= 1 ? 'soon' : '';
-    dueBadge = `<span class="due-badge ${cls}">📅 ${label}</span>`;
-  }
+  const dueBadge = getDueBadge(task);
 
   const catBadge = task.category
     ? `<span class="cat-badge">#${task.category}</span>` : '';
+
+  const projBadge = task.project
+    ? `<span class="cat-badge" style="border-color: var(--q0); color: var(--q0); background: var(--q0-dim)">📁 ${escHtml(task.project)}</span>` : '';
+
+  const descHtml = task.description
+    ? `<div class="task-desc">${escHtml(task.description)}</div>` : '';
+
+  const progBadge = !isDone ? `
+    <div class="prog-badge" data-action="prog-click" title="Klik untuk update progress" style="position:relative">
+      <span>📊 ${prog}%</span>
+      <div class="prog-popover" id="pop-${task.id}">
+        <input type="range" min="0" max="100" value="${prog}"
+               data-action="prog-slide" data-id="${task.id}">
+        <span class="prog-popover-val">${prog}%</span>
+      </div>
+    </div>
+  ` : '';
+
+  const bottomProgressHtml = !isDone && prog > 0 ? `
+    <div class="task-bottom-progress">
+      <div class="task-bottom-progress-fill" style="width:${prog}%"></div>
+    </div>
+  ` : '';
 
   return `
     <div class="task-card ${isDone ? 'done-card' : ''}"
@@ -278,24 +387,15 @@ function renderTaskCard(task, qKey) {
           <button class="task-btn del-btn"  data-action="delete" title="Hapus">🗑</button>
         </div>
       </div>
-
-      ${(catBadge || dueBadge) ? `
+      ${descHtml}
+      ${(catBadge || projBadge || dueBadge || progBadge) ? `
       <div class="task-meta">
+        ${projBadge}
         ${catBadge}
         ${dueBadge}
+        ${progBadge}
       </div>` : ''}
-
-      <div class="progress-wrap" style="position:relative">
-        <div class="progress-bar-bg" data-action="prog-click" title="Klik untuk update progress">
-          <div class="progress-bar-fill" style="width:${prog}%"></div>
-        </div>
-        <span class="progress-label">${prog}%</span>
-        <div class="prog-popover" id="pop-${task.id}">
-          <input type="range" min="0" max="100" value="${prog}"
-                 data-action="prog-slide" data-id="${task.id}">
-          <span class="prog-popover-val">${prog}%</span>
-        </div>
-      </div>
+      ${bottomProgressHtml}
     </div>`;
 }
 
@@ -412,6 +512,7 @@ function initDropZones() {
 
 // ─── Task Actions ─────────────────────────────────────────────────────────────
 async function markDone(id) {
+  if (!confirm('Selesaikan task ini?')) return;
   await apiFetch(`${API}/${id}/done`, { method: 'POST' });
   await loadTasks();
   await loadStats();
@@ -439,6 +540,12 @@ function openModal(defaultQ = 0) {
     document.getElementById('task-cat-input').value = selectedCategory;
   }
 
+  // Clear or auto-populate project input
+  document.getElementById('task-project-input').value = selectedProject || '';
+
+  // Clear optional time input
+  document.getElementById('task-time-input').value = '';
+
   document.getElementById('del-task-btn').style.display = 'none';
   document.getElementById('modal').classList.add('open');
   setTimeout(() => document.getElementById('task-title-input').focus(), 100);
@@ -452,9 +559,12 @@ async function openEdit(id) {
   document.getElementById('modal-title').textContent = 'Edit Task';
   document.getElementById('task-title-input').value   = task.title;
   document.getElementById('task-desc-input').value    = task.description || '';
+  document.getElementById('task-project-input').value = task.project || '';
   document.getElementById('task-cat-input').value     = task.category || '';
   document.getElementById('task-due-input').value     = task.due_date
     ? task.due_date.split('T')[0] : '';
+  document.getElementById('task-time-input').value    = task.due_time
+    ? task.due_time.substring(0, 5) : '';
   const qVal = task.quadrant === null ? 0 : task.quadrant;
   const qRadio = document.querySelector(`input[name="quadrant"][value="${qVal}"]`);
   if (qRadio) qRadio.checked = true;
@@ -536,8 +646,10 @@ function closeModal() {
 async function saveTask() {
   const title    = document.getElementById('task-title-input').value.trim();
   const desc     = document.getElementById('task-desc-input').value.trim();
+  const project  = document.getElementById('task-project-input').value.trim();
   const cat      = document.getElementById('task-cat-input').value.trim();
   const due      = document.getElementById('task-due-input').value;
+  const due_time = document.getElementById('task-time-input').value;
   const qVal     = Number(document.querySelector('input[name="quadrant"]:checked')?.value ?? 0);
   const quadrant = qVal === 0 ? null : qVal;
 
@@ -546,8 +658,15 @@ async function saveTask() {
     return;
   }
 
-  const payload = { title, description: desc || null, quadrant,
-    category: cat || null, due_date: due || null };
+  const payload = { 
+    title, 
+    description: desc || null, 
+    quadrant,
+    project: project || null,
+    category: cat || null, 
+    due_date: due || null, 
+    due_time: due_time || null 
+  };
 
   if (editingId) {
     await apiFetch(`${API}/${editingId}`, { method: 'PATCH', body: JSON.stringify(payload) });
@@ -560,6 +679,137 @@ async function saveTask() {
   closeModal();
   await loadTasks();
   await loadStats();
+}
+
+// ─── Projects Loader & Renderer ─────────────────────────────────────────────
+async function loadProjects() {
+  try {
+    const projects = await apiFetch('/api/tasks/projects');
+    renderProjects(projects);
+  } catch (err) {
+    console.error('Failed to load projects:', err);
+  }
+}
+
+function renderProjects(projectsList) {
+  const container = document.getElementById('projects-list');
+  const badge     = document.getElementById('projects-badge');
+  if (!container) return;
+
+  // Filter out empty project strings
+  const activeProjects = (projectsList || []).filter(p => p.project);
+  cachedProjects = activeProjects;
+
+  if (badge) badge.textContent = activeProjects.length;
+
+  if (activeProjects.length === 0) {
+    container.innerHTML = `
+      <div class="projects-empty">
+        <div class="empty-icon">📂</div>
+        Belum ada project aktif.
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = activeProjects.map(p => {
+    const isActive = p.project === selectedProject;
+    const avgProgress = p.avg_progress !== null ? Math.round(p.avg_progress) : 0;
+    return `
+      <div class="project-card ${isActive ? 'active' : ''}" data-project="${escHtml(p.project)}">
+        <div class="project-card-header">
+          <span class="project-card-name">${escHtml(p.project)}</span>
+          <span class="project-card-stats">${p.done_tasks} / ${p.total_tasks} selesai</span>
+        </div>
+        <div class="project-card-progress">
+          <div class="project-card-progress-bar">
+            <div class="project-card-progress-fill" style="width: ${avgProgress}%"></div>
+          </div>
+          <span class="project-card-pct">${avgProgress}%</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // Add click listeners to project cards
+  container.querySelectorAll('.project-card').forEach(card => {
+    card.addEventListener('click', () => {
+      const projName = card.dataset.project;
+      if (selectedProject === projName) {
+        selectedProject = ''; // Toggle off
+      } else {
+        selectedProject = projName; // Toggle on
+      }
+      loadTasks();
+    });
+  });
+}
+
+// ─── Merge Projects Modal Logic ─────────────────────────────────────────────
+function openMergeModal() {
+  const select = document.getElementById('merge-source-select');
+  if (!select) return;
+
+  // Clear existing options except first
+  select.innerHTML = '<option value="">-- Pilih Project Asal --</option>';
+
+  // Populate options
+  cachedProjects.forEach(p => {
+    const opt = document.createElement('option');
+    opt.value = p.project;
+    opt.textContent = `${p.project} (${p.total_tasks} task)`;
+    select.appendChild(opt);
+  });
+
+  document.getElementById('merge-target-input').value = '';
+  document.getElementById('merge-modal').classList.add('open');
+}
+
+function closeMergeModal() {
+  document.getElementById('merge-modal').classList.remove('open');
+}
+
+async function submitMergeProjects() {
+  const source = document.getElementById('merge-source-select').value;
+  const target = document.getElementById('merge-target-input').value.trim();
+
+  if (!source) {
+    document.getElementById('merge-source-select').focus();
+    showToast('⚠️ Silakan pilih project asal.');
+    return;
+  }
+  if (!target) {
+    document.getElementById('merge-target-input').focus();
+    showToast('⚠️ Silakan ketik nama project tujuan.');
+    return;
+  }
+
+  const srcUpper = source.toUpperCase();
+  const tgtUpper = target.toUpperCase();
+
+  if (srcUpper === tgtUpper) {
+    document.getElementById('merge-target-input').focus();
+    showToast('⚠️ Project asal dan tujuan tidak boleh sama.');
+    return;
+  }
+
+  try {
+    const res = await apiFetch('/api/tasks/projects/merge', {
+      method: 'POST',
+      body: JSON.stringify({ source: srcUpper, target: tgtUpper })
+    });
+
+    showToast(`🔗 Project "${srcUpper}" digabung ke "${tgtUpper}" (${res.affectedRows} task diupdate).`);
+    
+    // Update active project filter if it was the merged one
+    if (selectedProject === srcUpper) {
+      selectedProject = tgtUpper;
+    }
+
+    closeMergeModal();
+    await loadTasks();
+  } catch (err) {
+    showToast(`❌ Gagal menggabungkan: ${err.message}`);
+  }
 }
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
@@ -654,15 +904,30 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('plan-save-btn')
     ?.addEventListener('click', savePlan);
 
+  // Modal Merge Projects
+  document.getElementById('merge-proj-btn')
+    ?.addEventListener('click', openMergeModal);
+  document.getElementById('merge-modal-close')
+    ?.addEventListener('click', closeMergeModal);
+  document.getElementById('merge-cancel-btn')
+    ?.addEventListener('click', closeMergeModal);
+  document.getElementById('merge-modal')
+    ?.addEventListener('click', e => { if (e.target.id === 'merge-modal') closeMergeModal(); });
+  document.getElementById('merge-submit-btn')
+    ?.addEventListener('click', submitMergeProjects);
+
   // Keyboard shortcuts
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       closeModal();
       closePlanModal();
+      closeMergeModal();
     }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       if (document.getElementById('plan-modal').classList.contains('open')) {
         savePlan();
+      } else if (document.getElementById('merge-modal').classList.contains('open')) {
+        submitMergeProjects();
       } else {
         saveTask();
       }
@@ -676,6 +941,6 @@ document.addEventListener('DOMContentLoaded', () => {
   loadTasks();
   loadStats();
 
-  // Auto-refresh every 30s
-  setInterval(() => { loadTasks(); loadStats(); }, 30000);
+  // Auto-refresh every 60s
+  setInterval(() => { loadTasks(); loadStats(); }, 60000);
 });

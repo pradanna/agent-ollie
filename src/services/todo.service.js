@@ -7,6 +7,7 @@
 const { query, queryOne } = require('../database/db');
 const logger = require('../utils/logger');
 const ollama = require('./ollama.service');
+const { extractQuadrant, extractCategory, extractDueDate, extractDueTime, extractProject, cleanTitle, summarizeTask } = require('../utils/todo.parser');
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -46,12 +47,14 @@ function getCurrentWeekInfo() {
  */
 function formatTask(task) {
   const q     = QUADRANT_LABELS[task.quadrant] || `Q${task.quadrant}`;
-  const cat   = task.category ? ` [${task.category}]` : '';
+  const cat   = task.category ? ` #${task.category}` : '';
+  const proj  = task.project ? ` [${task.project}]` : '';
   const prog  = task.progress > 0 ? ` (${task.progress}%)` : '';
+  const timeSuffix = task.due_time ? ` ${task.due_time.substring(0, 5)}` : '';
   const due   = task.due_date
-    ? ` 📅 ${new Date(task.due_date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}`
+    ? ` 📅 ${new Date(task.due_date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}${timeSuffix}`
     : '';
-  return `*[${task.id}]* ${task.title}${cat}${prog}${due}`;
+  return `*[${task.id}]* ${task.title}${proj}${cat}${prog}${due}`;
 }
 
 // ─── CRUD Operations ──────────────────────────────────────────────────────────
@@ -61,25 +64,63 @@ function formatTask(task) {
  * @param {object} data - { title, description?, quadrant, category?, due_date?, notes? }
  */
 async function createTask(data) {
-  const { title, description = null, quadrant = null, category = null, due_date = null, notes = null } = data;
+  let { title, description = null, quadrant = null, category = null, project = null, due_date = null, due_time = null, notes = null } = data;
 
   if (!title || !title.trim()) throw new Error('Judul task tidak boleh kosong.');
 
-  // quadrant null = inbox; otherwise must be 1-4
-  const q = quadrant !== null && quadrant !== undefined && quadrant !== '' && Number(quadrant) !== 0
+  // Automatically extract features from title if not explicitly provided
+  const parsedCategory = extractCategory(title);
+  const parsedProject = extractProject(title);
+  const parsedDueDate = extractDueDate(title);
+  const parsedDueTime = extractDueTime(title);
+  const parsedQuadrant = extractQuadrant(title);
+
+  if (category === null || category === undefined || category === '') {
+    category = parsedCategory;
+  }
+  if (project === null || project === undefined || project === '') {
+    project = parsedProject;
+  }
+  if (project === '') {
+    project = null;
+  }
+  if (due_date === null || due_date === undefined || due_date === '') {
+    due_date = parsedDueDate;
+  }
+  if (due_time === null || due_time === undefined || due_time === '') {
+    due_time = parsedDueTime;
+  }
+  if (due_time === '') {
+    due_time = null;
+  }
+
+  let q = quadrant !== null && quadrant !== undefined && quadrant !== '' && Number(quadrant) !== 0
     ? Number(quadrant) : null;
+
+  if (q === null) {
+    q = parsedQuadrant;
+  }
+
+  // Clean the title from category tags, due date terms, quadrant indicators
+  let finalTitle = cleanTitle(title);
+
+  // Apply smart summarization/renaming (e.g. "meeting dengan YOUSEE membicarakan aplikasi POS")
+  const summary = summarizeTask(finalTitle, description);
+  finalTitle = summary.title;
+  description = summary.description;
+
   if (q !== null && ![1, 2, 3, 4].includes(q)) throw new Error('Kuadran harus 1, 2, 3, atau 4.');
 
   const { year, weekNumber } = getCurrentWeekInfo();
 
   const result = await query(
-    `INSERT INTO tasks (title, description, quadrant, category, due_date, week_number, year, notes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [title.trim(), description, q, category, due_date || null, weekNumber, year, notes]
+    `INSERT INTO tasks (title, description, quadrant, category, project, due_date, due_time, week_number, year, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [finalTitle, description, q, category || null, project || null, due_date || null, due_time || null, weekNumber, year, notes]
   );
 
   const newTask = await getTaskById(result.insertId);
-  logger.info(`Task created: #${result.insertId} — ${title} [${q === null ? 'inbox' : 'Q'+q}]`);
+  logger.info(`Task created: #${result.insertId} — ${finalTitle} [${q === null ? 'inbox' : 'Q'+q}]`);
   return newTask;
 }
 
@@ -109,6 +150,10 @@ async function listTasks(filter = {}) {
   if (filter.category) {
     conditions.push('category = ?');
     params.push(filter.category);
+  }
+  if (filter.project) {
+    conditions.push('project = ?');
+    params.push(filter.project);
   }
   if (filter.date) {
     conditions.push('due_date = ?');
@@ -153,6 +198,10 @@ async function getInboxTasks(filter = {}) {
     conditions.push('category = ?');
     params.push(filter.category);
   }
+  if (filter.project) {
+    conditions.push('project = ?');
+    params.push(filter.project);
+  }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   return query(
@@ -176,6 +225,61 @@ async function getDailyTasks() {
 }
 
 /**
+ * Get tasks completed today.
+ */
+async function getTasksCompletedToday(filter = {}) {
+  const now = new Date();
+  const todayStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); // YYYY-MM-DD
+  const conditions = ['status = ?', 'DATE(completed_at) = ?'];
+  const params     = ['done', todayStr];
+
+  if (filter.category) {
+    conditions.push('category = ?');
+    params.push(filter.category);
+  }
+  if (filter.project) {
+    conditions.push('project = ?');
+    params.push(filter.project);
+  }
+
+  const where = `WHERE ${conditions.join(' AND ')}`;
+  return query(
+    `SELECT * FROM tasks ${where} ORDER BY completed_at DESC`,
+    params
+  );
+}
+
+/**
+ * Get active tasks due on a specific date and time.
+ */
+async function getTasksDueAt(date, time) {
+  return query(
+    `SELECT * FROM tasks
+     WHERE due_date = ?
+       AND due_time LIKE ?
+       AND status IN ('pending', 'in_progress')`,
+    [date, `${time}%`]
+  );
+}
+
+/**
+ * Get all active projects with their task progress stats.
+ */
+async function getProjectList() {
+  return query(
+    `SELECT 
+       project,
+       COUNT(*) as total_tasks,
+       SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) as done_tasks,
+       ROUND(AVG(progress)) as avg_progress
+     FROM tasks
+     WHERE project IS NOT NULL AND status != 'cancelled'
+     GROUP BY project
+     ORDER BY project ASC`
+  );
+}
+
+/**
  * Get this week's tasks (by week_number).
  */
 async function getWeeklyTasks() {
@@ -194,7 +298,7 @@ async function getWeeklyTasks() {
  * @param {object} data - Fields to update
  */
 async function updateTask(id, data) {
-  const allowed = ['title', 'description', 'quadrant', 'category', 'status', 'progress', 'due_date', 'notes'];
+  const allowed = ['title', 'description', 'quadrant', 'category', 'project', 'status', 'progress', 'due_date', 'due_time', 'notes'];
   const sets    = [];
   const params  = [];
 
@@ -206,17 +310,24 @@ async function updateTask(id, data) {
         val = (val === null || val === undefined || val === '' || val === 0 || val === '0') ? null : Number(val);
         if (val !== null && ![1, 2, 3, 4].includes(val)) throw new Error('Kuadran harus 1, 2, 3, atau 4.');
       }
+      if (key === 'project' || key === 'category' || key === 'due_date' || key === 'due_time') {
+        if (val === '') val = null;
+      }
       params.push(val);
     }
   }
 
   if (sets.length === 0) throw new Error('Tidak ada field yang diupdate.');
 
-  // Auto set completed_at when done
-  if (data.status === 'done') {
-    sets.push('completed_at = NOW()');
-    if (data.progress === undefined) {
-      sets.push('progress = 100');
+  // Auto set completed_at when done, clear it when not done
+  if (data.status !== undefined) {
+    if (data.status === 'done') {
+      sets.push('completed_at = NOW()');
+      if (data.progress === undefined) {
+        sets.push('progress = 100');
+      }
+    } else {
+      sets.push('completed_at = NULL');
     }
   }
 
@@ -440,13 +551,39 @@ Kembalikan jawaban HANYA berupa objek JSON dengan format berikut, tanpa penjelas
   return updatedTask;
 }
 
+/**
+ * Merge all tasks from a source project into a target project.
+ * @param {string} source - Source project name (e.g. 'IEC-CRM')
+ * @param {string} target - Target project name (e.g. 'IELC-CRM')
+ */
+async function mergeProjects(source, target) {
+  if (!source || !source.trim()) throw new Error('Project asal tidak boleh kosong.');
+  if (!target || !target.trim()) throw new Error('Project tujuan tidak boleh kosong.');
+
+  const srcName = source.trim().toUpperCase();
+  const tgtName = target.trim().toUpperCase();
+
+  if (srcName === tgtName) throw new Error('Project asal dan tujuan tidak boleh sama.');
+
+  const result = await query(
+    'UPDATE tasks SET project = ? WHERE project = ?',
+    [tgtName, srcName]
+  );
+  logger.info(`Merged project "${srcName}" into "${tgtName}". Affected tasks: ${result.affectedRows}`);
+  return { affectedRows: result.affectedRows };
+}
+
 module.exports = {
   createTask,
   getTaskById,
   listTasks,
   getInboxTasks,
   getDailyTasks,
+  getTasksCompletedToday,
   getWeeklyTasks,
+  getTasksDueAt,
+  getProjectList,
+  mergeProjects,
   updateTask,
   completeTask,
   updateProgress,

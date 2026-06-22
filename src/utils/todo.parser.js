@@ -13,26 +13,26 @@ const PATTERNS = {
   // tambah task "judul" q2 #kategori deadline 25-06 / besok
   ADD: /^(?:tambah(?:in|kan)?|add|buat|catat|masukin)\s+(?:task\s+)?(.+)/i,
 
-  // lihat task / lihat task hari ini / task minggu ini
-  LIST_TODAY: /(?:task|todo)\s+(?:hari ini|today|sekarang)|lihat\s+(?:task|todo)\s*(?:hari ini)?$/i,
-  LIST_WEEK:  /(?:task|todo)\s+(?:minggu ini|week)|weekly\s+task/i,
-  LIST_ALL:   /(?:lihat|tampil|show)\s+(?:semua\s+)?(?:task|todo)|daftar\s+task/i,
-  LIST_INBOX: /(?:lihat\s+)?inbox|rencana|penampungan/i,
-  LIST_Q:     /(?:lihat\s+)?(?:task\s+)?q([1-4])/i,
+  // lihat task / lihat task hari ini / task minggu ini (anchored to avoid false matches in task text)
+  LIST_TODAY: /^(?:lihat\s+|tampil\s+|show\s+|daftar\s+)?(?:task|todo)\s*(?:hari ini|today|sekarang)$/i,
+  LIST_WEEK:  /^(?:lihat\s+|tampil\s+|show\s+|daftar\s+)?(?:task|todo)\s*(?:minggu ini|week)$|^(?:weekly\s+task|weekly\s+todo)$/i,
+  LIST_ALL:   /^(?:lihat|tampil|show)\s+(?:semua\s+)?(?:task|todo)$|^(?:daftar\s+task|daftar\s+todo)$/i,
+  LIST_INBOX: /^(?:lihat\s+|tampil\s+|show\s+|daftar\s+)?(?:inbox|rencana|penampungan)$/i,
+  LIST_Q:     /^(?:lihat\s+|tampil\s+|show\s+|daftar\s+)?(?:task\s+|todo\s+)?q([1-4])$/i,
 
   // progress 3 80 / update progress task 3 jadi 80%
-  PROGRESS: /(?:progress|update)\s+(?:task\s+)?#?(\d+)\s+(?:jadi\s+)?(\d+)\s*%?/i,
+  PROGRESS: /^(?:progress|update)\s+(?:task\s+)?#?(\d+)\s+(?:jadi\s+)?(\d+)\s*%?$/i,
 
   // selesai 3 / done task 3 / task 3 selesai
-  DONE: /(?:selesai|done|finish|selesaikan)\s+(?:task\s+)?#?(\d+)|(?:task\s+)?#?(\d+)\s+(?:selesai|done)/i,
+  DONE: /^(?:selesai|done|finish|selesaikan)\s+(?:task\s+)?#?(\d+)$|^(?:task\s+)?#?(\d+)\s+(?:selesai|done)$/i,
 
   // hapus 3 / delete task 3
-  DELETE: /(?:hapus|delete|rm|remove)\s+(?:task\s+)?#?(\d+)/i,
+  DELETE: /^(?:hapus|delete|rm|remove)\s+(?:task\s+)?#?(\d+)$/i,
 
   // rekap / laporan / statistik
-  STATS_TODAY: /(?:rekap|laporan|stats|statistik)\s+(?:hari ini|today)/i,
-  STATS_WEEK:  /(?:rekap|laporan|stats|statistik)\s+(?:minggu ini|week)|rekap\s*$/i,
-  STATS_ALL:   /(?:rekap|laporan|stats|statistik)\s+(?:semua|all)/i,
+  STATS_TODAY: /^(?:rekap|laporan|stats|statistik)\s*(?:hari ini|today)$/i,
+  STATS_WEEK:  /^(?:rekap|laporan|stats|statistik)\s*(?:minggu ini|week)$|^(?:rekap)$/i,
+  STATS_ALL:   /^(?:rekap|laporan|stats|statistik)\s*(?:semua|all)$/i,
 };
 
 // Quadrant detection helpers
@@ -44,7 +44,23 @@ const Q_PATTERNS = [
 ];
 
 const CATEGORY_RE = /#(\w+)/i;
-const DUE_DATE_RE = /(?:deadline|due|tanggal|tgl|besok|lusa|minggu\s*depan)\s*:?\s*([\d\-\/]+|besok|lusa)/i;
+const PROJECT_RE = /\b(?:project|proyek|prj)\s+([\w\-]+)\b/i;
+const DUE_DATE_RE = /(?:deadline|due|tanggal|tgl)\s*(?:tanggal|tgl)?\s*:?\s*([\d\-\/]+|besok|lusa|minggu\s*depan)|besok|lusa|minggu\s*depan/i;
+
+const WEEKDAYS = {
+  senin: 1,
+  selasa: 2,
+  rabu: 3,
+  kamis: 4,
+  jumat: 5,
+  sabtu: 6,
+  minggu: 0
+};
+
+const WEEKDAY_RE = /\b(senin|selasa|rabu|kamis|jumat|sabtu|minggu)\b/i;
+const TIME_RE = /\b(?:jam|pukul)\s*\d+(?:[\.:]\d+)?(?:\s*(?:wib|wita|wit))?\b/i;
+
+const GREETINGS = /^(?:halo|hallo|hi|hey|ping|p|ollie|siapa|help|bantuan|menu|tanya|info|hi\s*ollie|halo\s*ollie)$/i;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -64,24 +80,84 @@ function extractCategory(text) {
   if (/\bGENOSSYS\b/i.test(t)) return 'GENOSSYS';
   if (/\bBIGGER\b/i.test(t)) return 'BIGGER';
   if (/\bIELC\b/i.test(t)) return 'IELC';
-  if (/\bBELAJAR\b|\bTUTORIAL\b|\bLEARN\b|\bKURSUS\b|\bCOURSE\b|\bSINAU\b/i.test(t)) return 'BELAJAR';
+  if (/\bBELAJAR\b/i.test(t)) return 'BELAJAR';
+
+  if (/\b(coding|programming|programmer|code|frontend|backend|website|web|landing\s*page|deploy|fix\s*bug|javascript|react|nextjs|nodejs|css|html|database|api|server|aplikasi|app|apps|software|program|sistem|system|pos)\b/i.test(t)) {
+    return 'GENOSSYS';
+  }
+  if (/\b(cetak|print|banner|spanduk|flyer|stiker|sticker|sablon|brosur|kaos)\b/i.test(t)) {
+    return 'BIGGER';
+  }
+  if (/\b(it\s*support|laptop|komputer|windows|os|install|setup|wifi|internet|jaringan|lan|printer|hardware|network|routing)\b/i.test(t)) {
+    return 'IELC';
+  }
+  if (/\b(tutorial|learn|kursus|course|sinau|baca|membaca|studi|study|kelas|class|academy|buku)\b/i.test(t)) {
+    return 'BELAJAR';
+  }
 
   return null;
 }
 
-function extractDueDate(text) {
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const dayAfter = new Date();
-  dayAfter.setDate(dayAfter.getDate() + 2);
-  const nextWeek = new Date();
-  nextWeek.setDate(nextWeek.getDate() + 7);
+function getJakartaDate() {
+  const now = new Date();
+  const jktStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); // YYYY-MM-DD
+  const parts = jktStr.split('-');
+  return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+}
 
-  const toISO = (d) => d.toISOString().slice(0, 10);
+function extractProject(text) {
+  if (!text) return null;
+  const m = text.match(PROJECT_RE);
+  if (m) return m[1].toUpperCase();
+  return null;
+}
+
+function getNextWeekdayDate(dayName) {
+  const targetDay = WEEKDAYS[dayName.toLowerCase()];
+  if (targetDay === undefined) return null;
+
+  const base = getJakartaDate();
+  const currentDay = base.getDay();
+  let daysToAdd = targetDay - currentDay;
+  if (daysToAdd <= 0) {
+    daysToAdd += 7;
+  }
+  
+  const targetDate = new Date(base);
+  targetDate.setDate(base.getDate() + daysToAdd);
+  
+  const y = targetDate.getFullYear();
+  const m = String(targetDate.getMonth() + 1).padStart(2, '0');
+  const r = String(targetDate.getDate()).padStart(2, '0');
+  return `${y}-${m}-${r}`;
+}
+
+function extractDueDate(text) {
+  const base = getJakartaDate();
+  
+  const tomorrow = new Date(base);
+  tomorrow.setDate(base.getDate() + 1);
+  const dayAfter = new Date(base);
+  dayAfter.setDate(base.getDate() + 2);
+  const nextWeek = new Date(base);
+  nextWeek.setDate(base.getDate() + 7);
+
+  const toISO = (d) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const r = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${r}`;
+  };
 
   if (/besok/i.test(text)) return toISO(tomorrow);
   if (/lusa/i.test(text)) return toISO(dayAfter);
   if (/minggu\s*depan/i.test(text)) return toISO(nextWeek);
+
+  // Check weekday name
+  const dayMatch = text.match(WEEKDAY_RE);
+  if (dayMatch) {
+    return getNextWeekdayDate(dayMatch[1]);
+  }
 
   const m = text.match(DUE_DATE_RE);
   if (m && m[1] && /^\d/.test(m[1])) {
@@ -91,7 +167,7 @@ function extractDueDate(text) {
     if (parts.length === 1) {
       const day = Number(parts[0]);
       if (day >= 1 && day <= 31) {
-        const now = new Date();
+        const now = getJakartaDate();
         let year = now.getFullYear();
         let month = now.getMonth(); // 0-11
         // If the day has already passed in the current month, schedule for next month
@@ -109,7 +185,7 @@ function extractDueDate(text) {
     }
     if (parts.length === 2) {
       // DD-MM → current year
-      const year = new Date().getFullYear();
+      const year = getJakartaDate().getFullYear();
       return `${year}-${parts[1].padStart(2,'0')}-${parts[0].padStart(2,'0')}`;
     }
     if (parts.length === 3) return raw; // already YYYY-MM-DD
@@ -117,10 +193,29 @@ function extractDueDate(text) {
   return null;
 }
 
+function extractDueTime(text) {
+  if (!text) return null;
+  const m = text.match(/\b(?:jam|pukul)\s*(\d+(?:[\.:]\d+)?)(?:\s*(?:wib|wita|wit))?\b/i);
+  if (m && m[1]) {
+    let rawTime = m[1].replace('.', ':');
+    if (!rawTime.includes(':')) {
+      rawTime += ':00';
+    }
+    const parts = rawTime.split(':');
+    const hr = parts[0].padStart(2, '0');
+    const min = parts[1].padStart(2, '0');
+    return `${hr}:${min}`;
+  }
+  return null;
+}
+
 function cleanTitle(text) {
   return text
     .replace(CATEGORY_RE, '')
+    .replace(PROJECT_RE, '')
     .replace(DUE_DATE_RE, '')
+    .replace(WEEKDAY_RE, '')
+    .replace(TIME_RE, '')
     .replace(/\bq[1-4]\b/gi, '')
     .replace(/kuadran\s*[1-4]/gi, '')
     .replace(/["']/g, '')
@@ -141,18 +236,7 @@ function parseTodoCommand(text) {
   if (!text) return null;
   const t = text.trim();
 
-  // ── ADD ────────────────────────────────────────────────────────────────────
-  const addMatch = t.match(PATTERNS.ADD);
-  if (addMatch) {
-    const raw      = addMatch[1];
-    const quadrant = extractQuadrant(raw);
-    const category = extractCategory(raw);
-    const due_date = extractDueDate(raw);
-    const title    = cleanTitle(raw);
-    if (title.length > 2) {
-      return { command: 'todo_add', params: { title, quadrant, category, due_date } };
-    }
-  }
+  // 1. Check commands first to avoid matching them as tasks
 
   // ── PROGRESS ───────────────────────────────────────────────────────────────
   const progMatch = t.match(PATTERNS.PROGRESS);
@@ -187,7 +271,24 @@ function parseTodoCommand(text) {
   if (PATTERNS.STATS_WEEK.test(t))  return { command: 'todo_stats', params: { scope: 'week' } };
   if (PATTERNS.STATS_ALL.test(t))   return { command: 'todo_stats', params: { scope: 'all' } };
 
-  // ── No match — let AI handle it ────────────────────────────────────────────
+  // 2. Greetings (let AI reply to greetings)
+  if (GREETINGS.test(t)) return null;
+
+  // 3. Otherwise, treat as task addition (either with explicit "tambah" prefix or implicit task name)
+  const addMatch = t.match(PATTERNS.ADD);
+  const rawText  = addMatch ? addMatch[1] : t;
+
+  const quadrant = extractQuadrant(rawText);
+  const category = extractCategory(rawText);
+  const project  = extractProject(rawText);
+  const due_date = extractDueDate(rawText);
+  const due_time = extractDueTime(rawText);
+  const title    = cleanTitle(rawText);
+
+  if (title.length > 2) {
+    return { command: 'todo_add', params: { title, quadrant, category, project, due_date, due_time } };
+  }
+
   return null;
 }
 
@@ -217,4 +318,33 @@ function parseAIResponse(text) {
   return actions;
 }
 
-module.exports = { parseTodoCommand, parseAIResponse };
+const MEETING_RE = /^(meeting|rapat|meet|telpon|call|diskusi|bincang)\s+dengan\s+(.+?)\s+\b(?:untuk\s+|guna\s+)?(membicarakan|membahas|bahas|bicara|tentang|mengenai|soal|diskusi|koordinasi)\b\s+(.+)$/i;
+
+function summarizeTask(title, existingDescription = null) {
+  if (!title) return { title, description: existingDescription };
+  const m = title.trim().match(MEETING_RE);
+  if (m) {
+    const action = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
+    const name = m[2].trim();
+    const connective = m[3].trim();
+    const topic = m[4].trim();
+    
+    const summarizedTitle = `${action} dengan ${name} (${topic})`;
+    const description = existingDescription || `${connective.charAt(0).toUpperCase() + connective.slice(1).toLowerCase()} ${topic}`;
+    
+    return { title: summarizedTitle, description };
+  }
+  return { title, description: existingDescription };
+}
+
+module.exports = {
+  parseTodoCommand,
+  parseAIResponse,
+  extractQuadrant,
+  extractCategory,
+  extractDueDate,
+  extractDueTime,
+  extractProject,
+  cleanTitle,
+  summarizeTask
+};

@@ -72,22 +72,50 @@
   <!-- ── Board Container ────────────────────────────────────────────────── -->
   <div class="board-container">
     <aside class="inbox-sidebar">
-      <div class="inbox-header">
-        <div class="inbox-title">
-          <span class="inbox-icon">📥</span>
-          <span>Inbox / Rencana</span>
+      <!-- Inbox Panel -->
+      <div class="inbox-panel">
+        <div class="inbox-header">
+          <div class="inbox-title">
+            <span class="inbox-icon">📥</span>
+            <span>Inbox / Rencana</span>
+          </div>
+          <span class="inbox-badge" id="inbox-badge">0</span>
         </div>
-        <span class="inbox-badge" id="inbox-badge">0</span>
-      </div>
-      <div class="inbox-list" id="inbox-list">
-        <div class="inbox-empty">
-          <span class="empty-icon">📥</span>
-          Belum ada rencana.<br>Tulis ide/tugas di sini dulu!
+        <div class="inbox-list" id="inbox-list">
+          <div class="inbox-empty">
+            <span class="empty-icon">📥</span>
+            Belum ada rencana.<br>Tulis ide/tugas di sini dulu!
+          </div>
+        </div>
+        <div class="inbox-footer">
+          <button class="inbox-add-btn" id="inbox-add-btn">
+            ＋ Tambah Rencana
+          </button>
         </div>
       </div>
-      <button class="inbox-add-btn" id="inbox-add-btn">
-        ＋ Tambah Rencana
-      </button>
+
+      <!-- Divider -->
+      <div class="sidebar-divider"></div>
+
+      <!-- Projects Tracker Panel -->
+      <div class="projects-panel">
+        <div class="projects-header">
+          <div class="projects-title">
+            <span class="projects-icon">📁</span>
+            <span>Tracker Project</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <button class="task-btn" id="merge-proj-btn" title="Gabungkan Project" style="width: 24px; height: 24px; font-size: 11px;">🔗</button>
+            <span class="projects-badge" id="projects-badge">0</span>
+          </div>
+        </div>
+        <div class="projects-list" id="projects-list">
+          <div class="projects-empty">
+            <span class="empty-icon">📂</span>
+            Belum ada project aktif.
+          </div>
+        </div>
+      </div>
     </aside>
 
     <main class="board">
@@ -167,17 +195,40 @@
     </main>
 
     <aside class="today-sidebar">
-      <div class="today-header">
-        <div class="today-title">
-          <span class="today-icon">🔥</span>
-          <span>Fokus Hari Ini</span>
+      <!-- Fokus Hari Ini Panel -->
+      <div class="today-panel">
+        <div class="today-header">
+          <div class="today-title">
+            <span class="today-icon">🔥</span>
+            <span>Fokus Hari Ini</span>
+          </div>
+          <span class="today-badge" id="today-badge">0</span>
         </div>
-        <span class="today-badge" id="today-badge">0</span>
+        <div class="today-list" id="today-list">
+          <div class="today-empty">
+            <span class="empty-icon">🎯</span>
+            Hari ini bersih!<br>Tarik rencana ke Q1 atau atur deadline hari ini.
+          </div>
+        </div>
       </div>
-      <div class="today-list" id="today-list">
-        <div class="today-empty">
-          <span class="empty-icon">🎯</span>
-          Hari ini bersih!<br>Tarik rencana ke Q1 atau atur deadline hari ini.
+
+      <!-- Divider -->
+      <div class="sidebar-divider"></div>
+
+      <!-- Selesai Hari Ini Panel -->
+      <div class="completed-today-panel">
+        <div class="completed-today-header">
+          <div class="completed-today-title">
+            <span class="completed-today-icon">✅</span>
+            <span>Selesai Hari Ini</span>
+          </div>
+          <span class="completed-today-badge" id="completed-today-badge">0</span>
+        </div>
+        <div class="completed-today-list" id="completed-today-list">
+          <div class="completed-today-empty">
+            <span class="empty-icon">🎉</span>
+            Belum ada task selesai hari ini.
+          </div>
         </div>
       </div>
     </aside>
@@ -239,16 +290,29 @@
         </div>
       </div>
 
-      <!-- Category & Due Date -->
+      <!-- Project & Category Row -->
       <div class="form-row">
+        <div class="form-group">
+          <label for="task-project-input">Project (Nama Project)</label>
+          <input type="text" id="task-project-input"
+                 placeholder="Contoh: IELC-CRM" maxlength="100" />
+        </div>
         <div class="form-group">
           <label for="task-cat-input">Kategori</label>
           <input type="text" id="task-cat-input"
-                 placeholder="kerja / pribadi / project" maxlength="100" />
+                 placeholder="kerja / pribadi / dll" maxlength="100" />
+        </div>
+      </div>
+
+      <!-- Date & Time Row -->
+      <div class="form-row">
+        <div class="form-group">
+          <label for="task-due-input">Deadline Tanggal</label>
+          <input type="date" id="task-due-input" />
         </div>
         <div class="form-group">
-          <label for="task-due-input">Deadline</label>
-          <input type="date" id="task-due-input" />
+          <label for="task-time-input">Jam (Opsional)</label>
+          <input type="time" id="task-time-input" />
         </div>
       </div>
 
@@ -292,6 +356,36 @@
     <div class="modal-footer">
       <button class="btn btn-ghost" id="plan-cancel-btn">Batal</button>
       <button class="btn btn-primary" id="plan-save-btn">Simpan</button>
+    </div>
+
+  </div>
+<!-- ── Modal: Merge Projects ─────────────────────────────────────────── -->
+<div class="modal-overlay" id="merge-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="merge-modal-title">
+
+    <div class="modal-header">
+      <h2 id="merge-modal-title">Gabungkan Project</h2>
+      <button class="modal-close" id="merge-modal-close" aria-label="Tutup">✕</button>
+    </div>
+
+    <form class="modal-body" id="merge-form" onsubmit="return false">
+      <div class="form-group">
+        <label for="merge-source-select">Project Asal (yang salah ketik) *</label>
+        <select id="merge-source-select">
+          <option value="">-- Pilih Project Asal --</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="merge-target-input">Project Tujuan (tujuan penggabungan) *</label>
+        <input type="text" id="merge-target-input"
+               placeholder="Ketik nama project tujuan (misal: IELC-CRM)..." maxlength="100" />
+      </div>
+    </form>
+
+    <div class="modal-footer">
+      <button class="btn btn-ghost" id="merge-cancel-btn">Batal</button>
+      <button class="btn btn-primary" id="merge-submit-btn">Gabungkan</button>
     </div>
 
   </div>

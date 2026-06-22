@@ -6,6 +6,8 @@
 const { Router } = require('express');
 const {
   getTasks,
+  getProjects,
+  mergeProjects,
   createTask,
   updateTask,
   updateProgress,
@@ -19,6 +21,10 @@ const router = Router();
 
 // Stats
 router.get('/stats',                 getStats);
+
+// Projects list & operations
+router.get('/projects',              getProjects);
+router.post('/projects/merge',       mergeProjects);
 
 // Task list & creation
 router.get('/',                      getTasks);

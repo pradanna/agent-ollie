@@ -14,17 +14,23 @@ const logger = require('../utils/logger');
  */
 async function getTasks(req, res) {
   try {
-    const { quadrant, status, filter, category } = req.query;
+    const { quadrant, status, filter, category, project } = req.query;
     let tasks;
 
     if (filter === 'inbox') {
       const opts = {};
       if (status) opts.status = status;
       if (category) opts.category = category;
+      if (project) opts.project = project;
       opts.includeAll = req.query.includeAll === 'true';
       tasks = await todoService.getInboxTasks(opts);
     } else if (filter === 'today') {
       tasks = await todoService.getDailyTasks();
+    } else if (filter === 'completed_today') {
+      const opts = {};
+      if (category) opts.category = category;
+      if (project)  opts.project  = project;
+      tasks = await todoService.getTasksCompletedToday(opts);
     } else if (filter === 'week') {
       tasks = await todoService.getWeeklyTasks();
     } else {
@@ -32,6 +38,7 @@ async function getTasks(req, res) {
       if (quadrant !== undefined) opts.quadrant = Number(quadrant);
       if (status)   opts.status   = status;
       if (category) opts.category = category;
+      if (project)  opts.project  = project;
       if (!status)  opts.includeAll = req.query.includeAll === 'true';
       tasks = await todoService.listTasks(opts);
     }
@@ -151,6 +158,27 @@ async function getStats(req, res) {
   }
 }
 
+async function getProjects(req, res) {
+  try {
+    const projects = await todoService.getProjectList();
+    res.json({ status: 'ok', data: projects });
+  } catch (err) {
+    logger.error('getProjects failed', { error: err.message });
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+}
+
+async function mergeProjects(req, res) {
+  try {
+    const { source, target } = req.body;
+    const result = await todoService.mergeProjects(source, target);
+    res.json({ status: 'ok', data: result });
+  } catch (err) {
+    logger.error('mergeProjects failed', { error: err.message });
+    res.status(400).json({ status: 'error', message: err.message });
+  }
+}
+
 module.exports = {
   getTasks,
   createTask,
@@ -160,4 +188,6 @@ module.exports = {
   deleteTask,
   getStats,
   analyzeTask,
+  getProjects,
+  mergeProjects,
 };

@@ -31,7 +31,28 @@ function todayLabel() {
 async function buildDailyReminder() {
   const tasks = await todoService.getDailyTasks();
   const title = `🌅 *Selamat Pagi, Kapten!*\n📅 ${todayLabel()}`;
-  return todoService.formatTaskList(tasks, title);
+  let msg = todoService.formatTaskList(tasks, title);
+
+  // Find tasks due today (Jakarta local date)
+  const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+  const todayTasks = tasks.filter(t => {
+    if (!t.due_date) return false;
+    const taskDateStr = (t.due_date instanceof Date)
+      ? t.due_date.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })
+      : t.due_date.split('T')[0];
+    return taskDateStr === todayStr;
+  });
+
+  if (todayTasks.length > 0) {
+    let todayList = `\n\n⚠️ *TENGGAT WAKTU HARI INI:*\n`;
+    for (const t of todayTasks) {
+      const timeStr = t.due_time ? ` (Jam ${t.due_time.substring(0, 5)})` : '';
+      todayList += `  • [${t.id}] ${t.title}${timeStr}\n`;
+    }
+    msg = msg + todayList;
+  }
+
+  return msg;
 }
 
 async function buildWeeklyPlanning() {
@@ -99,6 +120,35 @@ function startTodoScheduler(sendMessageFn, ownerJid) {
         await _sendMessage(_ownerJid, msg);
       } catch (err) {
         logger.error('Daily reminder failed', { error: err.message });
+      }
+    }
+  );
+
+  // ── Due Time Alert (runs every minute) ───────────────────────────────────────
+  schedule.scheduleJob(
+    '* * * * *',
+    async () => {
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+      const timeStr = now.toLocaleTimeString('en-US', {
+        timeZone: 'Asia/Jakarta',
+        hour12: false,
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+
+      try {
+        const tasks = await todoService.getTasksDueAt(dateStr, timeStr);
+        if (tasks && tasks.length > 0) {
+          logger.info(`⏰ Scheduler: Found ${tasks.length} task(s) due at ${timeStr}`);
+          for (const task of tasks) {
+            const timeFormatted = task.due_time.substring(0, 5);
+            const msg = `🔔 *PENGINGAT DEADLINE* 🔔\n\nHalo Kapten, task berikut memiliki tenggat waktu sekarang:\n\n*[${task.id}]* ${task.title}\n⏰ Jam: ${timeFormatted} WIB\n\nYuk segera diselesaikan! 💪`;
+            await _sendMessage(_ownerJid, msg);
+          }
+        }
+      } catch (err) {
+        logger.error('Due time alert check failed', { error: err.message });
       }
     }
   );
