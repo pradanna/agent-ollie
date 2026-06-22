@@ -244,13 +244,7 @@ header {
   gap: 4px;
 }
 
-.inbox-card-actions {
-  display: flex;
-  gap: 2px;
-  opacity: 0;
-  transition: opacity var(--transition);
-}
-.inbox-card:hover .inbox-card-actions { opacity: 1; }
+
 
 .inbox-add-btn {
   display: flex;
@@ -415,11 +409,15 @@ header {
 .task-actions {
   display: flex;
   gap: 2px;
-  opacity: 0;
+  opacity: 0.4;
   transition: opacity var(--transition);
   flex-shrink: 0;
 }
-.task-card:hover .task-actions { opacity: 1; }
+.task-card:hover .task-actions,
+.inbox-card:hover .task-actions,
+.today-card:hover .task-actions {
+  opacity: 1;
+}
 
 .task-btn {
   width: 24px;
