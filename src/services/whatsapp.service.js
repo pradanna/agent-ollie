@@ -1,46 +1,47 @@
+/**
+ * WhatsApp Service — Agent Ollie Todo Edition
+ * Handles WhatsApp connection (Baileys) and message routing for todo commands.
+ */
+
 const {
   default: makeWASocket,
   DisconnectReason,
   useMultiFileAuthState,
   fetchLatestBaileysVersion,
-  delay
 } = require('@whiskeysockets/baileys');
-const { Boom } = require('@hapi/boom');
-const path = require('path');
-const fs = require('fs');
-const logger = require('../utils/logger');
-const qrcode = require('qrcode-terminal');
-const lmstudioService = require('./lmstudio.service');
-const executor = require('./executor.service');
-const indodaxService = require('./indodax.service');
-const { buildMessages } = require('../prompts/chat.prompt');
-const { parseAIResponse } = require('../utils/parser');
+const { Boom }   = require('@hapi/boom');
+const path       = require('path');
+const logger     = require('../utils/logger');
+const qrcode     = require('qrcode-terminal');
+const lmstudio   = require('./lmstudio.service');
+const todoService = require('./todo.service');
+const { startTodoScheduler } = require('./todo.scheduler');
+const { buildMessages }   = require('../prompts/chat.prompt');
+const { parseTodoCommand, parseAIResponse } = require('../utils/todo.parser');
 const { whatsapp } = require('../config/app');
+
 const OWNER_PHONE = whatsapp.ownerPhone.toString().trim();
-const OWNER_ID = whatsapp.ownerId.toString().trim();
+const OWNER_ID    = whatsapp.ownerId.toString().trim();
 
-let sock = null;
+let sock             = null;
 let connectionStatus = 'disconnected';
-let isConnecting = false;
+let isConnecting     = false;
 
-// Conversation Memory (In-memory)
+// Conversation memory (in-memory, per JID)
 const conversationHistory = new Map();
-const MAX_HISTORY = 50;
+const MAX_HISTORY = 20;
 
-// Rate Limiting
+// Rate limiting
 const lastMessageTime = new Map();
-const RATE_LIMIT_MS = 2000;
+const RATE_LIMIT_MS   = 2000;
 
-/**
- * Connect to WhatsApp
- */
+// ─── Connection ───────────────────────────────────────────────────────────────
+
 async function initWhatsApp() {
   if (isConnecting) return;
   isConnecting = true;
 
-  // Matikan soket lama jika ada
   if (sock) {
-    logger.info('🧹 Membersihkan sesi lama...');
     sock.ev.removeAllListeners('connection.update');
     sock.ev.removeAllListeners('creds.update');
     sock.ev.removeAllListeners('messages.upsert');
@@ -57,48 +58,45 @@ async function initWhatsApp() {
       version,
       auth: state,
       logger: require('pino')({ level: 'silent' }),
-      browser: ['Windows', 'Chrome', '11.0.0']
+      browser: ['Windows', 'Chrome', '11.0.0'],
     });
 
     sock.ev.on('creds.update', saveCreds);
 
     sock.ev.on('connection.update', async (update) => {
       const { connection, lastDisconnect, qr } = update;
-      
+
       if (qr) {
         logger.info('📱 Scan QR Code berikut dengan WhatsApp Kapten:');
         qrcode.generate(qr, { small: true });
       }
-      
+
       if (connection === 'close') {
         const statusCode = (lastDisconnect?.error instanceof Boom)
-          ? lastDisconnect.error.output.statusCode
-          : 0;
-        
+          ? lastDisconnect.error.output.statusCode : 0;
         connectionStatus = 'disconnected';
-        isConnecting = false;
-        logger.warn(`🔴 Terputus! Kode: ${statusCode}. Error: ${lastDisconnect.error}`);
+        isConnecting     = false;
+        logger.warn(`🔴 Terputus! Kode: ${statusCode}`);
 
         if (statusCode !== DisconnectReason.loggedOut) {
-          logger.info('🔄 Mencoba menyambung ulang dalam 10 detik...');
+          logger.info('🔄 Menyambung ulang dalam 10 detik...');
           setTimeout(() => initWhatsApp(), 10000);
         }
       } else if (connection === 'open') {
         connectionStatus = 'connected';
-        isConnecting = false;
+        isConnecting     = false;
         logger.info('✅ Agent Ollie is ONLINE!');
-        
-        // Initialize Scheduler with sendMessage callback
-        executor.initScheduler(sendMessage);
+
+        // Build owner JID and start scheduler
+        const ownerJid = `${OWNER_PHONE}@s.whatsapp.net`;
+        startTodoScheduler(sendMessage, ownerJid);
       }
     });
 
     sock.ev.on('messages.upsert', async (m) => {
       if (m.type !== 'notify') return;
       for (const msg of m.messages) {
-        if (!msg.key.fromMe) {
-          await handleMessage(msg);
-        }
+        if (!msg.key.fromMe) await handleMessage(msg);
       }
     });
 
@@ -110,21 +108,20 @@ async function initWhatsApp() {
   }
 }
 
-/**
- * Main Message Handler
- */
+// ─── Message Handler ──────────────────────────────────────────────────────────
+
 async function handleMessage(msg) {
   const senderJid = msg.key.remoteJid;
-  const text = msg.message?.conversation || 
+  const text = msg.message?.conversation ||
                msg.message?.extendedTextMessage?.text || '';
 
   if (!text) return;
 
   const senderNumber = senderJid.split('@')[0];
   const isOwner = senderNumber === OWNER_PHONE || senderNumber === OWNER_ID;
-  
+
   if (!isOwner) {
-    logger.warn(`Unauthorized access attempt from: ${senderNumber}`);
+    logger.warn(`Unauthorized access from: ${senderNumber}`);
     return;
   }
 
@@ -136,143 +133,155 @@ async function handleMessage(msg) {
   try {
     await sock.sendPresenceUpdate('composing', senderJid);
 
-    const history = conversationHistory.get(senderJid) || [];
+    // ── Step 1: Try rule-based parser first ─────────────────────────────────
+    const parsed = parseTodoCommand(text);
+    if (parsed) {
+      const reply = await executeTodoCommand(parsed.command, parsed.params);
+      await sendMessage(senderJid, reply);
+      await sock.sendPresenceUpdate('paused', senderJid);
+      return;
+    }
+
+    // ── Step 2: Fall back to AI (LM Studio) ─────────────────────────────────
+    const history  = conversationHistory.get(senderJid) || [];
     const messages = buildMessages(text, history);
-    const result = await lmstudioService.chat(messages);
-    const aiReply = result?.choices?.[0]?.message?.content || '';
+    const result   = await lmstudio.chat(messages);
+    const aiReply  = result?.choices?.[0]?.message?.content || '';
 
     updateHistory(senderJid, 'user', text);
     updateHistory(senderJid, 'assistant', aiReply);
 
     const actions = parseAIResponse(aiReply);
-    
-    if (Array.isArray(actions) && actions.length > 0) {
-      for (let i = 0; i < actions.length; i++) {
-        const actionObj = actions[i];
-        if (i > 0) await new Promise(resolve => setTimeout(resolve, 3000));
 
-        if (actionObj.type === 'action') {
-          if (actionObj.action === 'screenshot') {
-            const results = await executor.takeAllScreenshots();
-            for (const res of results) {
-              await sendMedia(senderJid, res.path, `📸 ${res.name}`);
-            }
-          } else if (actionObj.action === 'browser_web_screenshot') {
-            const result = await executor.browserWebScreenshot(actionObj.params?.url || '');
-            await sendMedia(senderJid, result.path, `🌐 Website: ${actionObj.params?.url}`);
-          } else if (actionObj.action === 'take_photo') {
-            const result = await executor.takePhoto();
-            await sendMedia(senderJid, result.path, '📸 Foto dari Webcam');
-          } else if (actionObj.action === 'check_balance') {
-            const info = await indodaxService.getInfo();
-            const balanceStr = await formatBalance(info);
-            await sendMessage(senderJid, `💰 *Saldo Indodax Kapten Pradana*\n\n${balanceStr}`);
-          } else {
-            // General executor actions
-            const resultMessage = await processAction(actionObj, senderJid);
-            await sendMessage(senderJid, resultMessage);
-          }
-        } else if (actionObj.message) {
-          await sendMessage(senderJid, actionObj.message);
+    if (actions.length > 0) {
+      for (let i = 0; i < actions.length; i++) {
+        if (i > 0) await new Promise(r => setTimeout(r, 1500));
+        const a = actions[i];
+
+        if (a.type === 'action' && a.action?.startsWith('todo_')) {
+          const reply = await executeTodoCommand(a.action, a.params || {});
+          const fullReply = a.message ? `${a.message}\n\n${reply}` : reply;
+          await sendMessage(senderJid, fullReply);
+        } else if (a.message) {
+          await sendMessage(senderJid, a.message);
         }
       }
     } else {
-      await sendMessage(senderJid, aiReply);
+      await sendMessage(senderJid, aiReply || '🤔 Hmm, Ollie tidak mengerti. Coba ulangi ya, Kapten!');
     }
-    
+
     await sock.sendPresenceUpdate('paused', senderJid);
   } catch (err) {
-    logger.error('Message processing failed', { message: err.message });
-    await sendMessage(senderJid, `❌ Maaf, terjadi error: ${err.message}`);
+    logger.error('Message processing failed', { error: err.message });
+    await sendMessage(senderJid, `❌ Maaf ada error: ${err.message}`);
   }
 }
 
-async function processAction(actionObj, senderJid) {
-  const { action, params, message } = actionObj;
-  let result;
+// ─── Todo Command Executor ────────────────────────────────────────────────────
 
+async function executeTodoCommand(command, params = {}) {
   try {
-    switch (action) {
-      case 'open_url':
-        result = await executor.openUrl(params?.url || '');
-        return `${message || ''}\n\n✅ ${result.message}`;
-      case 'open_app':
-        result = await executor.openApp(params?.app_name || '');
-        return `${message || ''}\n\n✅ ${result.message}`;
-      case 'kill_process':
-        result = await executor.killProcess(params?.process_name || '');
-        return `${message || ''}\n\n✅ ${result.message}`;
-      case 'system_info':
-        result = await executor.getSystemInfo();
-        return `${message || ''}\n\n${formatSystemInfo(result)}`;
-      case 'list_dir':
-        result = await executor.listDirectory(params?.path || '.');
-        return `${message || ''}\n\n${formatDirectoryListing(result)}`;
-      case 'read_file':
-        result = await executor.readFile(params?.path || '');
-        return `${message || ''}\n\n📄 *Isi File:*\n\`\`\`\n${result.content}\n\`\`\``;
-      case 'media_control':
-        result = await executor.mediaControl(params?.command || '');
-        return `${message || ''}\n\n✅ ${result.message}`;
-      case 'type_text':
-        result = await executor.typeText(params?.text || '');
-        return `${message || ''}\n\n✅ ${result.message}`;
-      case 'press_key':
-        result = await executor.pressKey(params?.key || '');
-        return `${message || ''}\n\n✅ ${result.message}`;
-      case 'browser_search':
-        result = await executor.browserSearch(params?.query || '');
-        const resultsText = result.results.map(r => `🔹 *${r.title}*\n🔗 ${r.link}`).join('\n\n');
-        return `${message || ''}\n\n✅ ${result.message}\n\n${resultsText}`;
-      case 'browser_extract':
-        result = await executor.browserExtract(params?.url || '');
-        return `${message || ''}\n\n📝 *Isi Halaman:*\n${result.content}`;
-      case 'schedule_task':
-        result = await executor.scheduleTask(senderJid, params.time, params.task, params.type || 'reminder');
-        const confirmMsg = message || `Siap Kapten! Tugas telah dijadwalkan.`;
-        return `${confirmMsg}\n\n✅ ${result.message}\n🆔 ID: ${result.jobId.split('_').pop()}`;
-      case 'list_tasks':
-        result = await executor.listTasks(senderJid);
-        if (result.length === 0) return 'Tidak ada tugas yang dijadwalkan.';
-        const taskList = result.map(t => `📌 [${t.id.split('_').pop()}] ${t.description}\n🕒 Next: ${t.nextRun}`).join('\n\n');
-        return `📋 *Daftar Tugas:*\n\n${taskList}`;
-      case 'cancel_task':
-        result = await executor.cancelTask(params.job_id);
-        return `${message || ''}\n\n✅ ${result.message}`;
-      case 'play_music':
-        result = await executor.playMusic(params.query);
-        return `${message || ''}\n\n✅ ${result.message}`;
-      case 'manual_sell':
-        result = await executor.manualSell(params.pair);
-        return `${message || ''}\n\n✅ ${result.message}`;
+    switch (command) {
+
+      case 'todo_add': {
+        const task = await todoService.createTask(params);
+        const q    = todoService.QUADRANT_LABELS[task.quadrant];
+        const cat  = task.category ? ` [${task.category}]` : '';
+        const due  = task.due_date
+          ? ` 📅 ${new Date(task.due_date).toLocaleDateString('id-ID')}`
+          : '';
+        return (
+          `✅ *Task berhasil ditambahkan!*\n\n` +
+          `*[${task.id}]* ${task.title}${cat}\n` +
+          `${q}${due}\n\n` +
+          `_Semangat, Kapten! Satu langkah lebih dekat ke tujuan! 💪_`
+        );
+      }
+
+      case 'todo_list': {
+        const f = params.filter || 'today';
+        let tasks;
+        let title;
+
+        if (f === 'today') {
+          tasks = await todoService.getDailyTasks();
+          title = `📋 *Task Hari Ini*`;
+        } else if (f === 'week') {
+          tasks = await todoService.getWeeklyTasks();
+          title = `📋 *Task Minggu Ini*`;
+        } else if (f === 'all') {
+          tasks = await todoService.listTasks({ includeAll: false });
+          title = `📋 *Semua Task Aktif*`;
+        } else if (/^q[1-4]$/.test(f)) {
+          const q = Number(f[1]);
+          tasks = await todoService.listTasks({ quadrant: q });
+          title = `📋 *${todoService.QUADRANT_LABELS[q]}*`;
+        } else {
+          tasks = await todoService.getDailyTasks();
+          title = `📋 *Task Aktif*`;
+        }
+
+        return todoService.formatTaskList(tasks, title);
+      }
+
+      case 'todo_done': {
+        const task = await todoService.completeTask(params.id);
+        if (!task) return `❌ Task #${params.id} tidak ditemukan.`;
+        return (
+          `✅ *Task selesai!* 🎉\n\n` +
+          `~~[${task.id}] ${task.title}~~\n\n` +
+          `_Kerja bagus, Kapten! Terus pertahankan momentum ini! 🏆_`
+        );
+      }
+
+      case 'todo_progress': {
+        const task = await todoService.updateProgress(params.id, params.progress);
+        if (!task) return `❌ Task #${params.id} tidak ditemukan.`;
+        const bar = '█'.repeat(Math.round(task.progress / 10)) +
+                    '░'.repeat(10 - Math.round(task.progress / 10));
+        return (
+          `📊 *Progress diupdate!*\n\n` +
+          `[${task.id}] ${task.title}\n` +
+          `[${bar}] ${task.progress}%\n` +
+          `Status: ${todoService.STATUS_LABELS[task.status]}`
+        );
+      }
+
+      case 'todo_delete': {
+        await todoService.deleteTask(params.id);
+        return `🗑️ Task #${params.id} berhasil dihapus.`;
+      }
+
+      case 'todo_stats': {
+        const scope = params.scope || 'week';
+        const stats = await todoService.getStats(scope);
+        const scopeLabel = scope === 'today' ? 'Hari Ini'
+          : scope === 'week' ? 'Minggu Ini' : 'Semua Waktu';
+        return todoService.formatStats(stats, `📊 *Rekap ${scopeLabel}*`);
+      }
+
       default:
-        return message || `Aksi "${action}" tidak dikenali.`;
+        return `🤔 Perintah "${command}" tidak dikenali, Kapten.`;
     }
   } catch (err) {
-    return `❌ Gagal menjalankan "${action}": ${err.message}`;
+    logger.error(`Todo command failed: ${command}`, { error: err.message });
+    return `❌ Gagal menjalankan perintah: ${err.message}`;
   }
 }
 
-async function sendMedia(jid, filePath, caption = '') {
-  if (!sock) return;
-  try {
-    await sock.sendMessage(jid, { image: { url: filePath }, caption });
-  } catch (err) {
-    logger.error('Failed to send image', { message: err.message });
-  }
-}
+// ─── Utilities ────────────────────────────────────────────────────────────────
 
 async function sendMessage(jid, text) {
   if (!sock) return;
   try {
     await sock.sendMessage(jid, { text });
   } catch (err) {
-    logger.error('Failed to send message', { message: err.message });
+    logger.error('Failed to send message', { error: err.message });
   }
 }
 
 function isRateLimited(jid) {
-  const now = Date.now();
+  const now  = Date.now();
   const last = lastMessageTime.get(jid) || 0;
   if (now - last < RATE_LIMIT_MS) return true;
   lastMessageTime.set(jid, now);
@@ -281,76 +290,18 @@ function isRateLimited(jid) {
 
 function updateHistory(jid, role, content) {
   if (!conversationHistory.has(jid)) conversationHistory.set(jid, []);
-  const history = conversationHistory.get(jid);
-  history.push({ role, content });
-  if (history.length > MAX_HISTORY * 2) conversationHistory.set(jid, history.slice(-MAX_HISTORY * 2));
-}
-
-function formatSystemInfo(info) {
-  return `🖥️ *Sistem Info*\n\n💠 OS: ${info.platform}\n🧠 CPU: ${info.cpu.model}\n💾 RAM: ${info.memory.used} / ${info.memory.total}`;
-}
-
-function formatDirectoryListing(result) {
-  const items = result.items.map(i => `${i.type === 'folder' ? '📁' : '📄'} ${i.name}`).join('\n');
-  return `📂 *${result.path}*\n\n${items}`;
-}
-
-/**
- * Helper to format Indodax balance info with IDR conversion
- */
-async function formatBalance(info) {
-  if (!info || !info.balance) return 'Gagal mengambil data saldo.';
-  
-  let totalEstIdr = 0;
-  const balances = [];
-  
-  try {
-    // Fetch all tickers for conversion
-    const summaries = await indodaxService.getSummaries();
-    const tickers = summaries.tickers || {};
-    
-    // IDR Balance
-    const idr = parseInt(info.balance.idr || 0, 10);
-    totalEstIdr += idr;
-    balances.push(`💵 *IDR*: Rp ${idr.toLocaleString('id-ID')}`);
-    
-    // Coin Balances
-    Object.keys(info.balance).forEach(asset => {
-      if (asset === 'idr') return;
-      const amount = parseFloat(info.balance[asset]);
-      if (amount > 0) {
-        const pair = `${asset}_idr`.toLowerCase();
-        const ticker = tickers[pair];
-        
-        if (ticker) {
-          const price = parseFloat(ticker.last);
-          const estIdr = Math.floor(amount * price);
-          totalEstIdr += estIdr;
-          balances.push(`🪙 *${asset.toUpperCase()}*: ${amount} (~Rp ${estIdr.toLocaleString('id-ID')})`);
-        } else {
-          balances.push(`🪙 *${asset.toUpperCase()}*: ${amount}`);
-        }
-      }
-    });
-    
-    balances.push('\n────────────────');
-    balances.push(`🧾 *TOTAL ESTIMASI*: Rp ${totalEstIdr.toLocaleString('id-ID')}`);
-    
-  } catch (err) {
-    logger.error('Gagal konversi saldo', { error: err.message });
-    return 'Gagal memproses estimasi saldo.';
-  }
-  
-  return balances.join('\n');
+  const h = conversationHistory.get(jid);
+  h.push({ role, content });
+  if (h.length > MAX_HISTORY * 2) conversationHistory.set(jid, h.slice(-MAX_HISTORY * 2));
 }
 
 function getStatus() {
   return connectionStatus;
 }
 
-module.exports = { 
-  initWhatsApp, 
-  sendMessage, 
+module.exports = {
+  initWhatsApp,
+  sendMessage,
   getStatus,
-  get client() { return sock; } 
+  get client() { return sock; },
 };

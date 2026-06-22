@@ -3,7 +3,6 @@
  * Centralized configuration object for the entire application.
  */
 
-const path = require('path');
 require('dotenv').config();
 
 const config = {
@@ -23,24 +22,27 @@ const config = {
     ownerId: process.env.OWNER_ID || '',
   },
 
-  // Indodax
-  indodax: {
-    key: process.env.API_KEY_INDODAX || '',
-    secret: process.env.API_SECRET_INDODAX || '',
+  // Database MySQL
+  db: {
+    host: process.env.DB_HOST || 'localhost',
+    port: parseInt(process.env.DB_PORT || '3306', 10),
+    name: process.env.DB_NAME || 'ollie_todo',
+    user: process.env.DB_USER || 'root',
+    password: process.env.DB_PASS || '',
+  },
+
+  // Todo Scheduler
+  scheduler: {
+    dailyReminderHour: parseInt(process.env.DAILY_REMINDER_HOUR || '7', 10),
+    dailyReminderMinute: parseInt(process.env.DAILY_REMINDER_MINUTE || '0', 10),
+    weeklyPlanningDay: parseInt(process.env.WEEKLY_PLANNING_DAY || '1', 10),
+    weeklyPlanningHour: parseInt(process.env.WEEKLY_PLANNING_HOUR || '7', 10),
+    weeklyReviewDay: parseInt(process.env.WEEKLY_REVIEW_DAY || '0', 10),
+    weeklyReviewHour: parseInt(process.env.WEEKLY_REVIEW_HOUR || '21', 10),
   },
 
   // Logging
   logLevel: process.env.LOG_LEVEL || 'info',
-
-  // Trading
-  trading: {
-    maxCapital: parseInt(process.env.TRADING_MAX_CAPITAL || '100000', 10),
-    txSize: parseInt(process.env.TRADING_TX_SIZE || '20000', 10),
-    minProfitMargin: parseFloat(process.env.TRADING_MIN_PROFIT_MARGIN || '1.015'),
-    pairs: (process.env.TRADING_PAIRS || 'sun_idr').split(','),
-    stopLoss: parseFloat(process.env.STOP_LOSS_PERCENT || '0.95'),
-    trailingStopDistance: parseFloat(process.env.TRAILING_STOP_DISTANCE || '0.005'),
-  },
 
   // Brave Search
   brave: {

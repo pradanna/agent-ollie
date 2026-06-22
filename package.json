@@ -5,7 +5,8 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "dev": "nodemon --ignore logs/* --ignore auth_info_baileys/* --ignore src/logs/* --ignore trade_state.json src/index.js",
+    "dev": "nodemon --ignore logs/* --ignore auth_info_baileys/* --ignore src/logs/* src/index.js",
+    "db:migrate": "node src/database/migrate.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [
@@ -26,12 +27,14 @@
     "express": "^5.2.1",
     "express-rate-limit": "^8.4.1",
     "morgan": "^1.10.1",
+    "mysql2": "^3.22.5",
     "node-schedule": "^2.1.1",
     "node-webcam": "^0.8.2",
     "pino": "^10.3.1",
     "playwright": "^1.59.1",
     "qrcode-terminal": "^0.12.0",
-    "screenshot-desktop": "^1.15.4"
+    "screenshot-desktop": "^1.15.4",
+    "mysql2": "^3.14.1"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"
