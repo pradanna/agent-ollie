@@ -7,10 +7,11 @@ const API = '/api/tasks';
 const STATS_API = '/api/tasks/stats';
 
 // ─── State ────────────────────────────────────────────────────────────────────
-let tasks     = [];
-let filter    = 'active'; // active | done | all
-let editingId = null;
-let dragId    = null;
+let tasks      = [];
+let inboxTasks = [];
+let filter     = 'active'; // active | done | all
+let editingId  = null;
+let dragId     = null;
 
 // ─── Quadrant Config ──────────────────────────────────────────────────────────
 const QUADRANTS = [
@@ -41,8 +42,22 @@ async function loadTasks() {
   } else {
     params.set('includeAll', 'true');
   }
+  
+  // Load board tasks
   tasks = await apiFetch(`${API}?${params}`);
+
+  // Load inbox tasks
+  const inboxParams = new URLSearchParams();
+  inboxParams.set('filter', 'inbox');
+  if (filter === 'done') {
+    inboxParams.set('status', 'done');
+  } else if (filter === 'all') {
+    inboxParams.set('includeAll', 'true');
+  }
+  inboxTasks = await apiFetch(`${API}?${inboxParams}`);
+
   renderBoard();
+  renderInbox();
 }
 
 async function loadStats() {
@@ -78,6 +93,63 @@ function renderBoard() {
       attachCardListeners(container);
     }
   }
+}
+
+function renderInbox() {
+  const container = document.getElementById('inbox-list');
+  const badge     = document.getElementById('inbox-badge');
+  if (badge) badge.textContent = inboxTasks.length;
+
+  if (inboxTasks.length === 0) {
+    container.innerHTML = `
+      <div class="inbox-empty">
+        <div class="empty-icon">${filter === 'done' ? '✨' : '📥'}</div>
+        ${filter === 'done' ? 'Belum ada rencana selesai' : 'Belum ada rencana.<br>Tulis ide/tugas di sini dulu!'}
+      </div>`;
+  } else {
+    container.innerHTML = inboxTasks.map(t => renderInboxCard(t)).join('');
+    attachCardListeners(container);
+  }
+}
+
+function renderInboxCard(task) {
+  const isDone = task.status === 'done';
+
+  // Due date formatting
+  let dueBadge = '';
+  if (task.due_date) {
+    const due  = new Date(task.due_date);
+    const now  = new Date();
+    const diff = Math.ceil((due - now) / 86400000);
+    const label = diff < 0 ? `${Math.abs(diff)}h lalu`
+                : diff === 0 ? 'Hari ini'
+                : diff === 1 ? 'Besok'
+                : `${diff} hari`;
+    const cls = diff < 0 ? 'overdue' : diff <= 1 ? 'soon' : '';
+    dueBadge = `<span class="due-badge ${cls}">📅 ${label}</span>`;
+  }
+
+  const catBadge = task.category
+    ? `<span class="cat-badge">#${task.category}</span>` : '';
+
+  return `
+    <div class="inbox-card ${isDone ? 'done-card' : ''}"
+         data-id="${task.id}"
+         draggable="true">
+      <div class="task-header" style="margin-bottom: 4px;">
+        <div class="task-title" style="font-size: 12px;">${escHtml(task.title)}</div>
+        <div class="task-actions">
+          ${!isDone ? `<button class="task-btn done-btn" data-action="done" title="Selesai">✓</button>` : ''}
+          <button class="task-btn edit-btn" data-action="edit" title="Edit">✏️</button>
+          <button class="task-btn del-btn"  data-action="delete" title="Hapus">🗑</button>
+        </div>
+      </div>
+      ${(catBadge || dueBadge) ? `
+      <div class="task-meta" style="margin-bottom: 0;">
+        ${catBadge}
+        ${dueBadge}
+      </div>` : ''}
+    </div>`;
 }
 
 function renderTaskCard(task, qKey) {
@@ -135,7 +207,7 @@ function renderTaskCard(task, qKey) {
 }
 
 function attachCardListeners(container) {
-  container.querySelectorAll('.task-card').forEach(card => {
+  container.querySelectorAll('.task-card, .inbox-card').forEach(card => {
     const id = Number(card.dataset.id);
 
     // Drag
@@ -187,6 +259,7 @@ function attachCardListeners(container) {
 
 // ─── Quadrant Drop Zones ──────────────────────────────────────────────────────
 function initDropZones() {
+  // Board quadrants
   document.querySelectorAll('.quadrant').forEach(zone => {
     const q = Number(zone.dataset.q);
 
@@ -199,7 +272,7 @@ function initDropZones() {
       e.preventDefault();
       zone.classList.remove('drag-over');
       if (dragId && q) {
-        const task = tasks.find(t => t.id === dragId);
+        const task = tasks.find(t => t.id === dragId) || inboxTasks.find(t => t.id === dragId);
         if (task && task.quadrant !== q) {
           await apiFetch(`${API}/${dragId}`, {
             method: 'PATCH',
@@ -211,6 +284,31 @@ function initDropZones() {
       }
     });
   });
+
+  // Inbox drop zone
+  const inboxZone = document.getElementById('inbox-list');
+  if (inboxZone) {
+    inboxZone.addEventListener('dragover', e => {
+      e.preventDefault();
+      inboxZone.classList.add('drag-over');
+    });
+    inboxZone.addEventListener('dragleave', () => inboxZone.classList.remove('drag-over'));
+    inboxZone.addEventListener('drop', async e => {
+      e.preventDefault();
+      inboxZone.classList.remove('drag-over');
+      if (dragId) {
+        const task = tasks.find(t => t.id === dragId) || inboxTasks.find(t => t.id === dragId);
+        if (task && task.quadrant !== null && task.quadrant !== 0) {
+          await apiFetch(`${API}/${dragId}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ quadrant: null }),
+          });
+          await loadTasks();
+          showToast(`📥 Task dipindah ke Inbox`);
+        }
+      }
+    });
+  }
 }
 
 // ─── Task Actions ─────────────────────────────────────────────────────────────
@@ -230,18 +328,19 @@ async function deleteTask(id) {
 }
 
 // ─── Modal ────────────────────────────────────────────────────────────────────
-function openModal(defaultQ = 2) {
+function openModal(defaultQ = 0) {
   editingId = null;
   document.getElementById('modal-title').textContent = 'Tambah Task';
   document.getElementById('task-form').reset();
-  document.querySelector(`input[name="quadrant"][value="${defaultQ}"]`).checked = true;
+  const qRadio = document.querySelector(`input[name="quadrant"][value="${defaultQ}"]`);
+  if (qRadio) qRadio.checked = true;
   document.getElementById('del-task-btn').style.display = 'none';
   document.getElementById('modal').classList.add('open');
   setTimeout(() => document.getElementById('task-title-input').focus(), 100);
 }
 
 async function openEdit(id) {
-  const task = tasks.find(t => t.id === id);
+  const task = tasks.find(t => t.id === id) || inboxTasks.find(t => t.id === id);
   if (!task) return;
 
   editingId = id;
@@ -251,7 +350,9 @@ async function openEdit(id) {
   document.getElementById('task-cat-input').value     = task.category || '';
   document.getElementById('task-due-input').value     = task.due_date
     ? task.due_date.split('T')[0] : '';
-  document.querySelector(`input[name="quadrant"][value="${task.quadrant}"]`).checked = true;
+  const qVal = task.quadrant === null ? 0 : task.quadrant;
+  const qRadio = document.querySelector(`input[name="quadrant"][value="${qVal}"]`);
+  if (qRadio) qRadio.checked = true;
   document.getElementById('del-task-btn').style.display = 'flex';
   document.getElementById('modal').classList.add('open');
   setTimeout(() => document.getElementById('task-title-input').focus(), 100);
@@ -267,7 +368,8 @@ async function saveTask() {
   const desc     = document.getElementById('task-desc-input').value.trim();
   const cat      = document.getElementById('task-cat-input').value.trim();
   const due      = document.getElementById('task-due-input').value;
-  const quadrant = Number(document.querySelector('input[name="quadrant"]:checked')?.value || 2);
+  const qVal     = Number(document.querySelector('input[name="quadrant"]:checked')?.value ?? 0);
+  const quadrant = qVal === 0 ? null : qVal;
 
   if (!title) {
     document.getElementById('task-title-input').focus();
@@ -337,9 +439,13 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => openModal(Number(btn.dataset.q)));
   });
 
+  // Inbox add button
+  document.getElementById('inbox-add-btn')
+    ?.addEventListener('click', () => openModal(0));
+
   // Global add button
   document.getElementById('add-task-global')
-    ?.addEventListener('click', () => openModal());
+    ?.addEventListener('click', () => openModal(0));
 
   // Modal
   document.getElementById('modal-close')

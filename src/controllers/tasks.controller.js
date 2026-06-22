@@ -17,13 +17,15 @@ async function getTasks(req, res) {
     const { quadrant, status, filter } = req.query;
     let tasks;
 
-    if (filter === 'today') {
+    if (filter === 'inbox') {
+      tasks = await todoService.getInboxTasks();
+    } else if (filter === 'today') {
       tasks = await todoService.getDailyTasks();
     } else if (filter === 'week') {
       tasks = await todoService.getWeeklyTasks();
     } else {
       const opts = {};
-      if (quadrant) opts.quadrant = Number(quadrant);
+      if (quadrant !== undefined) opts.quadrant = Number(quadrant);
       if (status)   opts.status   = status;
       if (!status)  opts.includeAll = req.query.includeAll === 'true';
       tasks = await todoService.listTasks(opts);

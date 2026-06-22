@@ -58,82 +58,103 @@
     <span style="font-size:11px;color:var(--text-muted)">Drag &amp; drop untuk pindah kuadran</span>
   </div>
 
-  <!-- ── Board ────────────────────────────────────────────────────────────── -->
-  <main class="board">
-
-    <!-- Q1 -->
-    <div class="quadrant q1" data-q="1">
-      <div class="quadrant-header">
-        <div class="quadrant-title">
-          <span class="q-icon">🔴</span>
-          <div>
-            <div class="q-label">Q1 — Penting &amp; Mendesak</div>
-            <div class="q-sub">Lakukan segera</div>
-          </div>
+  <!-- ── Board Container ────────────────────────────────────────────────── -->
+  <div class="board-container">
+    <aside class="inbox-sidebar">
+      <div class="inbox-header">
+        <div class="inbox-title">
+          <span class="inbox-icon">📥</span>
+          <span>Inbox / Rencana</span>
         </div>
-        <span class="q-badge" id="badge-1">0</span>
+        <span class="inbox-badge" id="inbox-badge">0</span>
       </div>
-      <div class="tasks-container" id="tasks-1"></div>
-      <div class="add-task-btn-wrap">
-        <button class="add-task-btn" data-q="1">＋ Tambah task</button>
-      </div>
-    </div>
-
-    <!-- Q2 -->
-    <div class="quadrant q2" data-q="2">
-      <div class="quadrant-header">
-        <div class="quadrant-title">
-          <span class="q-icon">🟢</span>
-          <div>
-            <div class="q-label">Q2 — Penting, Tak Mendesak</div>
-            <div class="q-sub">Jadwalkan dengan baik</div>
-          </div>
+      <div class="inbox-list" id="inbox-list">
+        <div class="inbox-empty">
+          <span class="empty-icon">📥</span>
+          Belum ada rencana.<br>Tulis ide/tugas di sini dulu!
         </div>
-        <span class="q-badge" id="badge-2">0</span>
       </div>
-      <div class="tasks-container" id="tasks-2"></div>
-      <div class="add-task-btn-wrap">
-        <button class="add-task-btn" data-q="2">＋ Tambah task</button>
-      </div>
-    </div>
+      <button class="inbox-add-btn" id="inbox-add-btn">
+        ＋ Tambah Rencana
+      </button>
+    </aside>
 
-    <!-- Q3 -->
-    <div class="quadrant q3" data-q="3">
-      <div class="quadrant-header">
-        <div class="quadrant-title">
-          <span class="q-icon">🟡</span>
-          <div>
-            <div class="q-label">Q3 — Tak Penting, Mendesak</div>
-            <div class="q-sub">Delegasikan jika bisa</div>
+    <main class="board">
+
+      <!-- Q1 -->
+      <div class="quadrant q1" data-q="1">
+        <div class="quadrant-header">
+          <div class="quadrant-title">
+            <span class="q-icon">🔴</span>
+            <div>
+              <div class="q-label">Q1 — Penting &amp; Mendesak</div>
+              <div class="q-sub">Lakukan segera</div>
+            </div>
           </div>
+          <span class="q-badge" id="badge-1">0</span>
         </div>
-        <span class="q-badge" id="badge-3">0</span>
+        <div class="tasks-container" id="tasks-1"></div>
+        <div class="add-task-btn-wrap">
+          <button class="add-task-btn" data-q="1">＋ Tambah task</button>
+        </div>
       </div>
-      <div class="tasks-container" id="tasks-3"></div>
-      <div class="add-task-btn-wrap">
-        <button class="add-task-btn" data-q="3">＋ Tambah task</button>
-      </div>
-    </div>
 
-    <!-- Q4 -->
-    <div class="quadrant q4" data-q="4">
-      <div class="quadrant-header">
-        <div class="quadrant-title">
-          <span class="q-icon">⚫</span>
-          <div>
-            <div class="q-label">Q4 — Eliminasi</div>
-            <div class="q-sub">Tidak penting &amp; tidak mendesak</div>
+      <!-- Q2 -->
+      <div class="quadrant q2" data-q="2">
+        <div class="quadrant-header">
+          <div class="quadrant-title">
+            <span class="q-icon">🟢</span>
+            <div>
+              <div class="q-label">Q2 — Penting, Tak Mendesak</div>
+              <div class="q-sub">Jadwalkan dengan baik</div>
+            </div>
           </div>
+          <span class="q-badge" id="badge-2">0</span>
         </div>
-        <span class="q-badge" id="badge-4">0</span>
+        <div class="tasks-container" id="tasks-2"></div>
+        <div class="add-task-btn-wrap">
+          <button class="add-task-btn" data-q="2">＋ Tambah task</button>
+        </div>
       </div>
-      <div class="tasks-container" id="tasks-4"></div>
-      <div class="add-task-btn-wrap">
-        <button class="add-task-btn" data-q="4">＋ Tambah task</button>
-      </div>
-    </div>
 
-  </main>
+      <!-- Q3 -->
+      <div class="quadrant q3" data-q="3">
+        <div class="quadrant-header">
+          <div class="quadrant-title">
+            <span class="q-icon">🟡</span>
+            <div>
+              <div class="q-label">Q3 — Tak Penting, Mendesak</div>
+              <div class="q-sub">Delegasikan jika bisa</div>
+            </div>
+          </div>
+          <span class="q-badge" id="badge-3">0</span>
+        </div>
+        <div class="tasks-container" id="tasks-3"></div>
+        <div class="add-task-btn-wrap">
+          <button class="add-task-btn" data-q="3">＋ Tambah task</button>
+        </div>
+      </div>
+
+      <!-- Q4 -->
+      <div class="quadrant q4" data-q="4">
+        <div class="quadrant-header">
+          <div class="quadrant-title">
+            <span class="q-icon">⚫</span>
+            <div>
+              <div class="q-label">Q4 — Eliminasi</div>
+              <div class="q-sub">Tidak penting &amp; tidak mendesak</div>
+            </div>
+          </div>
+          <span class="q-badge" id="badge-4">0</span>
+        </div>
+        <div class="tasks-container" id="tasks-4"></div>
+        <div class="add-task-btn-wrap">
+          <button class="add-task-btn" data-q="4">＋ Tambah task</button>
+        </div>
+      </div>
+
+    </main>
+  </div>
 
 </div><!-- #app -->
 
@@ -159,13 +180,19 @@
       <div class="form-group">
         <label>Kuadran Prioritas *</label>
         <div class="q-selector">
+          <input class="q-option" type="radio" name="quadrant" id="q-opt-0" value="0" checked />
+          <label for="q-opt-0">
+            <span class="q-emoji">📥</span>
+            Inbox
+          </label>
+
           <input class="q-option" type="radio" name="quadrant" id="q-opt-1" value="1" />
           <label for="q-opt-1">
             <span class="q-emoji">🔴</span>
             Q1
           </label>
 
-          <input class="q-option" type="radio" name="quadrant" id="q-opt-2" value="2" checked />
+          <input class="q-option" type="radio" name="quadrant" id="q-opt-2" value="2" />
           <label for="q-opt-2">
             <span class="q-emoji">🟢</span>
             Q2

@@ -203,7 +203,10 @@ async function executeTodoCommand(command, params = {}) {
         let tasks;
         let title;
 
-        if (f === 'today') {
+        if (f === 'inbox') {
+          tasks = await todoService.getInboxTasks();
+          title = `📋 *Inbox / Rencana*`;
+        } else if (f === 'today') {
           tasks = await todoService.getDailyTasks();
           title = `📋 *Task Hari Ini*`;
         } else if (f === 'week') {

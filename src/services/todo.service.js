@@ -10,6 +10,8 @@ const logger = require('../utils/logger');
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const QUADRANT_LABELS = {
+  null: '📥 Inbox',
+  0:    '📥 Inbox',
   1: '🔴 Q1 — Penting & Mendesak',
   2: '🟢 Q2 — Penting, Tidak Mendesak',
   3: '🟡 Q3 — Tidak Penting, Mendesak',
@@ -58,21 +60,25 @@ function formatTask(task) {
  * @param {object} data - { title, description?, quadrant, category?, due_date?, notes? }
  */
 async function createTask(data) {
-  const { title, description = null, quadrant = 2, category = null, due_date = null, notes = null } = data;
+  const { title, description = null, quadrant = null, category = null, due_date = null, notes = null } = data;
 
   if (!title || !title.trim()) throw new Error('Judul task tidak boleh kosong.');
-  if (![1, 2, 3, 4].includes(Number(quadrant))) throw new Error('Kuadran harus 1, 2, 3, atau 4.');
+
+  // quadrant null = inbox; otherwise must be 1-4
+  const q = quadrant !== null && quadrant !== undefined && quadrant !== '' && Number(quadrant) !== 0
+    ? Number(quadrant) : null;
+  if (q !== null && ![1, 2, 3, 4].includes(q)) throw new Error('Kuadran harus 1, 2, 3, atau 4.');
 
   const { year, weekNumber } = getCurrentWeekInfo();
 
   const result = await query(
     `INSERT INTO tasks (title, description, quadrant, category, due_date, week_number, year, notes)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [title.trim(), description, Number(quadrant), category, due_date || null, weekNumber, year, notes]
+    [title.trim(), description, q, category, due_date || null, weekNumber, year, notes]
   );
 
   const newTask = await getTaskById(result.insertId);
-  logger.info(`Task created: #${result.insertId} — ${title}`);
+  logger.info(`Task created: #${result.insertId} — ${title} [${q === null ? 'inbox' : 'Q'+q}]`);
   return newTask;
 }
 
@@ -95,7 +101,7 @@ async function listTasks(filter = {}) {
     conditions.push('status = ?');
     params.push(filter.status);
   }
-  if (filter.quadrant) {
+  if (filter.quadrant !== undefined) {
     conditions.push('quadrant = ?');
     params.push(Number(filter.quadrant));
   }
@@ -112,7 +118,10 @@ async function listTasks(filter = {}) {
     conditions.push('week_number = ? AND year = ?');
     params.push(weekNumber, year);
   }
-  // Exclude done/cancelled by default unless explicitly requested
+  // By default: exclude inbox (quadrant IS NULL) and exclude done/cancelled
+  if (!filter.includeInbox) {
+    conditions.push('quadrant IS NOT NULL');
+  }
   if (!filter.status && !filter.includeAll) {
     conditions.push("status IN ('pending', 'in_progress')");
   }
@@ -121,6 +130,19 @@ async function listTasks(filter = {}) {
   return query(
     `SELECT * FROM tasks ${where} ORDER BY quadrant ASC, due_date ASC, created_at ASC`,
     params
+  );
+}
+
+/**
+ * Get inbox tasks (quadrant IS NULL).
+ */
+async function getInboxTasks() {
+  return query(
+    `SELECT * FROM tasks
+     WHERE quadrant IS NULL
+       AND status IN ('pending', 'in_progress')
+     ORDER BY created_at DESC`,
+    []
   );
 }
 
@@ -164,7 +186,12 @@ async function updateTask(id, data) {
   for (const key of allowed) {
     if (data[key] !== undefined) {
       sets.push(`${key} = ?`);
-      params.push(data[key]);
+      let val = data[key];
+      if (key === 'quadrant') {
+        val = (val === null || val === undefined || val === '' || val === 0 || val === '0') ? null : Number(val);
+        if (val !== null && ![1, 2, 3, 4].includes(val)) throw new Error('Kuadran harus 1, 2, 3, atau 4.');
+      }
+      params.push(val);
     }
   }
 
@@ -325,6 +352,7 @@ module.exports = {
   createTask,
   getTaskById,
   listTasks,
+  getInboxTasks,
   getDailyTasks,
   getWeeklyTasks,
   updateTask,

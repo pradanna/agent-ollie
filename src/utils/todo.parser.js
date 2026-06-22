@@ -17,6 +17,7 @@ const PATTERNS = {
   LIST_TODAY: /(?:task|todo)\s+(?:hari ini|today|sekarang)|lihat\s+(?:task|todo)\s*(?:hari ini)?$/i,
   LIST_WEEK:  /(?:task|todo)\s+(?:minggu ini|week)|weekly\s+task/i,
   LIST_ALL:   /(?:lihat|tampil|show)\s+(?:semua\s+)?(?:task|todo)|daftar\s+task/i,
+  LIST_INBOX: /(?:lihat\s+)?inbox|rencana|penampungan/i,
   LIST_Q:     /(?:lihat\s+)?(?:task\s+)?q([1-4])/i,
 
   // progress 3 80 / update progress task 3 jadi 80%
@@ -47,7 +48,7 @@ const DUE_DATE_RE = /(?:deadline|due|tanggal|tgl|besok|lusa|minggu\s*depan)\s*:?
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function extractQuadrant(text, defaultQ = 2) {
+function extractQuadrant(text, defaultQ = null) {
   for (const { re, q } of Q_PATTERNS) {
     if (re.test(text)) return q;
   }
@@ -145,6 +146,7 @@ function parseTodoCommand(text) {
   }
 
   // ── LIST ───────────────────────────────────────────────────────────────────
+  if (PATTERNS.LIST_INBOX.test(t)) return { command: 'todo_list', params: { filter: 'inbox' } };
   if (PATTERNS.LIST_TODAY.test(t)) return { command: 'todo_list', params: { filter: 'today' } };
   if (PATTERNS.LIST_WEEK.test(t))  return { command: 'todo_list', params: { filter: 'week' } };
   if (PATTERNS.LIST_ALL.test(t))   return { command: 'todo_list', params: { filter: 'all' } };
