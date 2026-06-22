@@ -165,6 +165,22 @@
       </div>
 
     </main>
+
+    <aside class="today-sidebar">
+      <div class="today-header">
+        <div class="today-title">
+          <span class="today-icon">🔥</span>
+          <span>Fokus Hari Ini</span>
+        </div>
+        <span class="today-badge" id="today-badge">0</span>
+      </div>
+      <div class="today-list" id="today-list">
+        <div class="today-empty">
+          <span class="empty-icon">🎯</span>
+          Hari ini bersih!<br>Tarik rencana ke Q1 atau atur deadline hari ini.
+        </div>
+      </div>
+    </aside>
   </div>
 
 </div><!-- #app -->
@@ -251,6 +267,31 @@
       </button>
       <button class="btn btn-ghost" id="cancel-btn">Batal</button>
       <button class="btn btn-primary" id="save-btn">Simpan</button>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── Modal: Add Plan (Simple 1-field) ─────────────────────────────────── -->
+<div class="modal-overlay" id="plan-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="plan-modal-title">
+
+    <div class="modal-header">
+      <h2 id="plan-modal-title">Tambah Rencana</h2>
+      <button class="modal-close" id="plan-modal-close" aria-label="Tutup">✕</button>
+    </div>
+
+    <form class="modal-body" id="plan-form" onsubmit="return false">
+      <div class="form-group">
+        <label for="plan-title-input">Apa rencana/ide Anda? *</label>
+        <input type="text" id="plan-title-input"
+               placeholder="Tulis rencana di sini (akan disimpan ke Inbox)..." maxlength="255" />
+      </div>
+    </form>
+
+    <div class="modal-footer">
+      <button class="btn btn-ghost" id="plan-cancel-btn">Batal</button>
+      <button class="btn btn-primary" id="plan-save-btn">Simpan</button>
     </div>
 
   </div>

@@ -6,6 +6,7 @@
 
 const { query, queryOne } = require('../database/db');
 const logger = require('../utils/logger');
+const ollama = require('./ollama.service');
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -362,6 +363,83 @@ function formatStats(stats, title = '📊 Rekap') {
   return msg.trim();
 }
 
+/**
+ * Menganalisis task inbox secara otomatis menggunakan Ollama AI,
+ * mengklasifikasikan ke dalam kuadran (1-4) dan kategori (GENOSSYS, BIGGER, IELC, BELAJAR, atau null).
+ * @param {number} id
+ */
+async function analyzeAndProcessTask(id) {
+  const task = await getTaskById(id);
+  if (!task) throw new Error('Task tidak ditemukan.');
+
+  const prompt = `Analisis tugas/rencana berikut:
+Judul: "${task.title}"
+Catatan/Deskripsi: "${task.description || ''}"
+
+Tentukan:
+1. Kuadran Prioritas (Eisenhower Matrix):
+   - 1 = Q1 (Penting & Mendesak - harus segera dilakukan)
+   - 2 = Q2 (Penting & Tidak Mendesak - perencanaan, belajar, produktivitas jangka panjang)
+   - 3 = Q3 (Tidak Penting & Mendesak - interupsi, tugas kecil harian cepat)
+   - 4 = Q4 (Tidak Penting & Tidak Mendesak - kesenangan, scrolling, pembuang waktu)
+   
+2. Kategori Bisnis/Topik:
+   - GENOSSYS: coding, web development, programming, deploy website, fix bug coding.
+   - BIGGER: percetakan, print banner, brosur, sticker, flyer, sablon kaos, desain cetak.
+   - IELC: IT support, setup laptop/komputer, install windows/OS, perbaiki wifi/internet kantor, printer error, hardware.
+   - BELAJAR: belajar materi baru, membaca buku, ikut kursus, nonton tutorial, sinau.
+   - null: jika tidak masuk kategori manapun di atas.
+
+Kembalikan jawaban HANYA berupa objek JSON dengan format berikut, tanpa penjelasan, tanpa tag markdown (\`\`\`), dan tanpa komentar:
+{
+  "quadrant": 1|2|3|4,
+  "category": "GENOSSYS"|"BIGGER"|"IELC"|"BELAJAR"|null
+}`;
+
+  logger.info(`🤖 Ollie analyzing task #${id}: "${task.title}"...`);
+  const response = await ollama.chat([
+    { role: 'system', content: 'Kamu adalah asisten AI produktivitas yang bertugas mengklasifikasikan tugas ke dalam kuadran Eisenhower Matrix (1, 2, 3, atau 4) dan kategori (GENOSSYS, BIGGER, IELC, BELAJAR, atau null). Kamu hanya merespons dengan JSON valid.' },
+    { role: 'user', content: prompt }
+  ], { temperature: 0.1 });
+
+  const text = response?.choices?.[0]?.message?.content?.trim() || '';
+  logger.debug(`🤖 Ollie response: ${text}`);
+
+  let classification;
+  try {
+    const cleanText = text.replace(/```json/g, '').replace(/```/g, '').trim();
+    classification = JSON.parse(cleanText);
+  } catch (err) {
+    const m = text.match(/\{[^}]+\}/);
+    if (m) {
+      try {
+        classification = JSON.parse(m[0]);
+      } catch (e) {
+        throw new Error(`Gagal mem-parse respon AI: ${text}`);
+      }
+    } else {
+      throw new Error(`AI tidak mengembalikan JSON valid: ${text}`);
+    }
+  }
+
+  const { quadrant, category = null } = classification;
+  const q = Number(quadrant);
+  if (![1, 2, 3, 4].includes(q)) throw new Error(`Kuadran hasil AI tidak valid: ${quadrant}`);
+
+  let cat = category;
+  if (cat) {
+    cat = cat.toUpperCase();
+    if (!['GENOSSYS', 'BIGGER', 'IELC', 'BELAJAR'].includes(cat)) {
+      cat = null;
+    }
+  }
+
+  const updatedTask = await updateTask(id, { quadrant: q, category: cat });
+  logger.info(`🤖 Ollie automatically moved task #${id} to Q${q} [${cat || 'no category'}]`);
+
+  return updatedTask;
+}
+
 module.exports = {
   createTask,
   getTaskById,
@@ -377,6 +455,7 @@ module.exports = {
   formatTask,
   formatTaskList,
   formatStats,
+  analyzeAndProcessTask,
   QUADRANT_LABELS,
   STATUS_LABELS,
 };

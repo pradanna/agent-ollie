@@ -120,7 +120,22 @@ async function deleteTask(req, res) {
   }
 }
 
-// ─── Stats ────────────────────────────────────────────────────────────────────
+// ─── AI Auto-classification ──────────────────────────────────────────────────
+
+/**
+ * POST /api/tasks/:id/analyze
+ * Let Agent Ollie automatically classify the task.
+ */
+async function analyzeTask(req, res) {
+  try {
+    const id = Number(req.params.id);
+    const task = await todoService.analyzeAndProcessTask(id);
+    res.json({ status: 'ok', data: task });
+  } catch (err) {
+    logger.error('analyzeTask failed', { error: err.message });
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+}
 
 /**
  * GET /api/stats?scope=today|week|all
@@ -144,4 +159,5 @@ module.exports = {
   completeTask,
   deleteTask,
   getStats,
+  analyzeTask,
 };

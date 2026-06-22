@@ -66,6 +66,7 @@ async function loadTasks() {
 
   renderBoard();
   renderInbox();
+  renderTodayList();
 }
 
 async function loadStats() {
@@ -147,9 +148,93 @@ function renderInboxCard(task) {
       <div class="task-header" style="margin-bottom: 4px;">
         <div class="task-title" style="font-size: 12px;">${escHtml(task.title)}</div>
         <div class="task-actions">
-          ${!isDone ? `<button class="task-btn done-btn" data-action="done" title="Selesai">✓</button>` : ''}
+          ${!isDone ? `
+            <button class="task-btn ai-btn" data-action="analyze" title="Olah Otomatis oleh Ollie">🤖</button>
+            <button class="task-btn done-btn" data-action="done" title="Selesai">✓</button>
+          ` : ''}
           <button class="task-btn edit-btn" data-action="edit" title="Edit">✏️</button>
           <button class="task-btn del-btn"  data-action="delete" title="Hapus">🗑</button>
+        </div>
+      </div>
+      ${(catBadge || dueBadge) ? `
+      <div class="task-meta" style="margin-bottom: 0;">
+        ${catBadge}
+        ${dueBadge}
+      </div>` : ''}
+    </div>`;
+}
+
+function renderTodayList() {
+  const container = document.getElementById('today-list');
+  const badge     = document.getElementById('today-badge');
+  if (!container) return;
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayTasks = tasks.filter(t => {
+    if (t.status === 'done' || t.status === 'cancelled') return false;
+    
+    // Q1 is always today focus
+    if (t.quadrant === 1) return true;
+    
+    // Due today or overdue
+    if (t.due_date) {
+      const due = t.due_date.split('T')[0];
+      if (due <= todayStr) return true;
+    }
+    
+    return false;
+  });
+
+  if (badge) badge.textContent = todayTasks.length;
+
+  if (todayTasks.length === 0) {
+    container.innerHTML = `
+      <div class="today-empty">
+        <div class="empty-icon">🎯</div>
+        Hari ini bersih!<br>Tarik rencana ke Q1 atau atur deadline hari ini.
+      </div>`;
+  } else {
+    todayTasks.sort((a, b) => {
+      if (a.quadrant !== b.quadrant) return a.quadrant - b.quadrant;
+      if (!a.due_date) return 1;
+      if (!b.due_date) return -1;
+      return a.due_date.localeCompare(b.due_date);
+    });
+
+    container.innerHTML = todayTasks.map(t => renderTodayCard(t)).join('');
+    attachCardListeners(container);
+  }
+}
+
+function renderTodayCard(task) {
+  const qClass = `q${task.quadrant}-card`;
+
+  // Due date formatting
+  let dueBadge = '';
+  if (task.due_date) {
+    const due  = new Date(task.due_date);
+    const now  = new Date();
+    const diff = Math.ceil((due - now) / 86400000);
+    const label = diff < 0 ? `${Math.abs(diff)}h lalu`
+                : diff === 0 ? 'Hari ini'
+                : diff === 1 ? 'Besok'
+                : `${diff} hari`;
+    const cls = diff < 0 ? 'overdue' : diff <= 1 ? 'soon' : '';
+    dueBadge = `<span class="due-badge ${cls}">📅 ${label}</span>`;
+  }
+
+  const catBadge = task.category
+    ? `<span class="cat-badge">#${task.category}</span>` : '';
+
+  return `
+    <div class="today-card ${qClass}"
+         data-id="${task.id}"
+         draggable="true">
+      <div class="task-header" style="margin-bottom: 4px;">
+        <div class="task-title" style="font-size: 12px;">${escHtml(task.title)}</div>
+        <div class="task-actions">
+          <button class="task-btn done-btn" data-action="done" title="Selesai">✓</button>
+          <button class="task-btn edit-btn" data-action="edit" title="Edit">✏️</button>
         </div>
       </div>
       ${(catBadge || dueBadge) ? `
@@ -215,7 +300,7 @@ function renderTaskCard(task, qKey) {
 }
 
 function attachCardListeners(container) {
-  container.querySelectorAll('.task-card, .inbox-card').forEach(card => {
+  container.querySelectorAll('.task-card, .inbox-card, .today-card').forEach(card => {
     const id = Number(card.dataset.id);
 
     // Drag
@@ -236,6 +321,12 @@ function attachCardListeners(container) {
       if (action === 'done')   el.addEventListener('click', () => markDone(id));
       if (action === 'edit')   el.addEventListener('click', () => openEdit(id));
       if (action === 'delete') el.addEventListener('click', () => deleteTask(id));
+      if (action === 'analyze') {
+        el.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          await analyzeAndMoveTask(id);
+        });
+      }
 
       if (action === 'prog-click') {
         el.addEventListener('click', e => {
@@ -372,6 +463,71 @@ async function openEdit(id) {
   setTimeout(() => document.getElementById('task-title-input').focus(), 100);
 }
 
+function openPlanModal() {
+  document.getElementById('plan-form').reset();
+  document.getElementById('plan-modal').classList.add('open');
+  setTimeout(() => document.getElementById('plan-title-input').focus(), 100);
+}
+
+function closePlanModal() {
+  document.getElementById('plan-modal').classList.remove('open');
+}
+
+async function savePlan() {
+  const title = document.getElementById('plan-title-input').value.trim();
+  if (!title) {
+    document.getElementById('plan-title-input').focus();
+    return;
+  }
+
+  const payload = {
+    title,
+    quadrant: null,
+    category: selectedCategory || null
+  };
+
+  try {
+    await apiFetch(API, { method: 'POST', body: JSON.stringify(payload) });
+    showToast('📥 Rencana disimpan ke Inbox');
+    closePlanModal();
+    await loadTasks();
+    await loadStats();
+  } catch (err) {
+    showToast(`❌ Gagal menyimpan: ${err.message}`);
+  }
+}
+
+async function analyzeAndMoveTask(id) {
+  const card = document.querySelector(`.inbox-card[data-id="${id}"]`);
+  if (card) {
+    card.style.opacity = '0.6';
+    const btn = card.querySelector('[data-action="analyze"]');
+    if (btn) {
+      btn.innerHTML = '<span class="spinner-inline"></span>';
+      btn.disabled = true;
+    }
+  }
+
+  showToast('🤖 Ollie sedang menganalisis rencana...');
+  
+  try {
+    const updatedTask = await apiFetch(`${API}/${id}/analyze`, { method: 'POST' });
+    showToast(`✨ Ollie memindahkan task ke Q${updatedTask.quadrant} [${updatedTask.category || 'Pribadi'}]!`);
+    await loadTasks();
+    await loadStats();
+  } catch (err) {
+    showToast(`❌ Analisis gagal: ${err.message}`);
+    if (card) {
+      card.style.opacity = '1';
+      const btn = card.querySelector('[data-action="analyze"]');
+      if (btn) {
+        btn.innerHTML = '🤖';
+        btn.disabled = false;
+      }
+    }
+  }
+}
+
 function closeModal() {
   document.getElementById('modal').classList.remove('open');
   editingId = null;
@@ -466,15 +622,15 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => openModal(Number(btn.dataset.q)));
   });
 
-  // Inbox add button
+  // Inbox add button -> open plan-modal
   document.getElementById('inbox-add-btn')
-    ?.addEventListener('click', () => openModal(0));
+    ?.addEventListener('click', () => openPlanModal());
 
   // Global add button
   document.getElementById('add-task-global')
     ?.addEventListener('click', () => openModal(0));
 
-  // Modal
+  // Modal Task
   document.getElementById('modal-close')
     ?.addEventListener('click', closeModal);
   document.getElementById('cancel-btn')
@@ -488,10 +644,29 @@ document.addEventListener('DOMContentLoaded', () => {
       if (editingId) { closeModal(); await deleteTask(editingId); }
     });
 
+  // Modal Plan (Simple)
+  document.getElementById('plan-modal-close')
+    ?.addEventListener('click', closePlanModal);
+  document.getElementById('plan-cancel-btn')
+    ?.addEventListener('click', closePlanModal);
+  document.getElementById('plan-modal')
+    ?.addEventListener('click', e => { if (e.target.id === 'plan-modal') closePlanModal(); });
+  document.getElementById('plan-save-btn')
+    ?.addEventListener('click', savePlan);
+
   // Keyboard shortcuts
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') closeModal();
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') saveTask();
+    if (e.key === 'Escape') {
+      closeModal();
+      closePlanModal();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      if (document.getElementById('plan-modal').classList.contains('open')) {
+        savePlan();
+      } else {
+        saveTask();
+      }
+    }
   });
 
   // Init drag zones

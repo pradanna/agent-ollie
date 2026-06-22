@@ -12,6 +12,7 @@ const {
   completeTask,
   deleteTask,
   getStats,
+  analyzeTask,
 } = require('../controllers/tasks.controller');
 
 const router = Router();
@@ -27,6 +28,7 @@ router.post('/',                     createTask);
 router.patch('/:id',                 updateTask);
 router.patch('/:id/progress',        updateProgress);
 router.post('/:id/done',             completeTask);
+router.post('/:id/analyze',          analyzeTask);
 router.delete('/:id',                deleteTask);
 
 module.exports = router;
