@@ -85,9 +85,28 @@ function extractDueDate(text) {
 
   const m = text.match(DUE_DATE_RE);
   if (m && m[1] && /^\d/.test(m[1])) {
-    // Try to parse date like 25-06, 25/06, 2025-06-25
+    // Try to parse date like 25, 25-06, 25/06, 2025-06-25
     const raw = m[1].replace(/\//g, '-');
     const parts = raw.split('-');
+    if (parts.length === 1) {
+      const day = Number(parts[0]);
+      if (day >= 1 && day <= 31) {
+        const now = new Date();
+        let year = now.getFullYear();
+        let month = now.getMonth(); // 0-11
+        // If the day has already passed in the current month, schedule for next month
+        if (day < now.getDate()) {
+          month += 1;
+          if (month > 11) {
+            month = 0;
+            year += 1;
+          }
+        }
+        const monthStr = String(month + 1).padStart(2, '0');
+        const dayStr = String(day).padStart(2, '0');
+        return `${year}-${monthStr}-${dayStr}`;
+      }
+    }
     if (parts.length === 2) {
       // DD-MM → current year
       const year = new Date().getFullYear();
