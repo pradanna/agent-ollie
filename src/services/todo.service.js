@@ -104,6 +104,32 @@ async function createTask(data) {
   // Clean the title from category tags, due date terms, quadrant indicators
   let finalTitle = cleanTitle(title);
 
+  // Split by comma if project is set/extracted and title has commas
+  if (project && finalTitle.includes(',')) {
+    const parts = finalTitle.split(',').map(p => p.trim()).filter(Boolean);
+    if (parts.length > 1) {
+      const createdTasks = [];
+      for (const part of parts) {
+        const t = await createTask({
+          title: part,
+          description,
+          quadrant: q,
+          category,
+          project,
+          due_date,
+          due_time,
+          notes
+        });
+        if (Array.isArray(t)) {
+          createdTasks.push(...t);
+        } else {
+          createdTasks.push(t);
+        }
+      }
+      return createdTasks;
+    }
+  }
+
   // Apply smart summarization/renaming (e.g. "meeting dengan YOUSEE membicarakan aplikasi POS")
   const summary = summarizeTask(finalTitle, description);
   finalTitle = summary.title;
@@ -211,16 +237,17 @@ async function getInboxTasks(filter = {}) {
 }
 
 /**
- * Get today's active tasks.
+ * Get today's active tasks (Fokus Hari Ini).
+ * Includes Q1 tasks and any active tasks due today or overdue.
  */
 async function getDailyTasks() {
-  const today = new Date().toISOString().slice(0, 10);
+  const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); // YYYY-MM-DD
   return query(
     `SELECT * FROM tasks
      WHERE status IN ('pending', 'in_progress')
-       AND (due_date IS NULL OR due_date <= ?)
+       AND (quadrant = 1 OR (due_date IS NOT NULL AND due_date <= ?))
      ORDER BY quadrant ASC, due_date ASC`,
-    [today]
+    [todayStr]
   );
 }
 

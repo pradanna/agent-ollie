@@ -855,6 +855,54 @@ document.addEventListener('click', e => {
   }
 });
 
+// ─── Mission Modal (7 Habits) ─────────────────────────────────────────────────
+const MISSION_TIPS = [
+  'Luangkan 30 menit hari ini untuk kegiatan Q2: belajar, merencanakan, atau berolahraga.',
+  'Cek kuadranmu: apakah Q3 sedang menyamar sebagai Q1? Tanyakan "Apakah ini benar-benar penting?"',
+  'Habit 2 — Tanya dirimu: 5 tahun lagi, aku ingin dikenal sebagai apa? Tugasmu hari ini, apakah mendekat ke sana?',
+  'Sebelum merespons dengan emosi, ambil napas dan tanyakan: apa yang benar-benar ingin aku capai di sini? (Habit 1)',
+  'Sharpen the Saw: sudahkah kamu membaca sesuatu yang menginspirasi minggu ini? Jadwalkan 20 menit.',
+  'Habit 3 tip: Blokir slot "no-meeting" minimal 2 jam per hari untuk kerja mendalam di Q2.',
+  'Think Win-Win: dalam negosiasi apapun, tanyakan "Apa yang dibutuhkan pihak lain?" sebelum mengajukan solusimu.',
+  'Lingkaran Pengaruh vs Kekhawatiran: pilih 1 hal yang bisa kamu kontrol hari ini dan fokuslah ke sana.',
+  'Synergy tip: tantangan terbesar seringkali butuh perspektif orang lain. Minta pendapat seseorang hari ini.',
+  'Habit 5 reminder: dalam percakapan berikutnya, fokus mendengar 80% dan bicara 20%.',
+  'Pindahkan minimal 1 task dari Q1 ke Q2 rencana minggu depan — ini tanda kamu mulai proaktif!',
+  'Review visimu: apakah task di Q2-mu hari ini mendukung misi jangka panjangmu?',
+  'Sharpen the Saw: jadwalkan waktu istirahat di kalender seperti meeting penting — karena itu memang penting!',
+  'Habit 2: tuliskan 3 peran terpentingmu (misal: pemimpin tim, pelajar, ayah). Apakah task hari ini merawat peran itu?',
+  'Jika Q1-mu penuh terus, ini sinyal: perlu lebih banyak investasi di Q2 minggu ini.',
+  'Komunikasi win-win: ganti "tapi" dengan "dan" dalam percakapan untuk membuka kemungkinan baru.',
+  'Proaktif bukan berarti reaktif yang cepat — ini berarti memilih respons terbaik, bukan yang pertama.',
+  'Buat Personal Mission Statement: "Aku ada untuk... dengan cara... sehingga..." — ini jangkar hidupmu.',
+  'Habit 7: 4 dimensi pembaruan diri — cek satu hari ini: Fisik, Mental, Sosial, atau Spiritual?',
+  'Q2 adalah investasi, Q1 adalah biaya darurat. Semakin banyak Q2, semakin sedikit Q1 di masa depan.',
+];
+
+let missionTipIndex = Math.floor(Math.random() * MISSION_TIPS.length);
+
+function openMissionModal() {
+  const tipEl = document.getElementById('mission-tip-text');
+  if (tipEl) tipEl.textContent = MISSION_TIPS[missionTipIndex];
+  document.getElementById('mission-modal').classList.add('open');
+}
+
+function closeMissionModal() {
+  document.getElementById('mission-modal').classList.remove('open');
+}
+
+function nextMissionTip() {
+  missionTipIndex = (missionTipIndex + 1) % MISSION_TIPS.length;
+  const tipEl = document.getElementById('mission-tip-text');
+  if (tipEl) {
+    tipEl.style.opacity = '0';
+    setTimeout(() => {
+      tipEl.textContent = MISSION_TIPS[missionTipIndex];
+      tipEl.style.opacity = '1';
+    }, 150);
+  }
+}
+
 // ─── Init ─────────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
   // Status filter buttons
@@ -916,12 +964,25 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('merge-submit-btn')
     ?.addEventListener('click', submitMergeProjects);
 
+  // Modal Mission (7 Habits)
+  document.getElementById('mission-btn')
+    ?.addEventListener('click', openMissionModal);
+  document.getElementById('mission-modal-close')
+    ?.addEventListener('click', closeMissionModal);
+  document.getElementById('mission-close-btn')
+    ?.addEventListener('click', closeMissionModal);
+  document.getElementById('mission-modal')
+    ?.addEventListener('click', e => { if (e.target.id === 'mission-modal') closeMissionModal(); });
+  document.getElementById('mission-tip-refresh')
+    ?.addEventListener('click', nextMissionTip);
+
   // Keyboard shortcuts
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       closeModal();
       closePlanModal();
       closeMergeModal();
+      closeMissionModal();
     }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       if (document.getElementById('plan-modal').classList.contains('open')) {

@@ -12,9 +12,8 @@ const logger = require('./logger');
 const PATTERNS = {
   // tambah task "judul" q2 #kategori deadline 25-06 / besok
   ADD: /^(?:tambah(?:in|kan)?|add|buat|catat|masukin)\s+(?:task\s+)?(.+)/i,
-
-  // lihat task / lihat task hari ini / task minggu ini (anchored to avoid false matches in task text)
-  LIST_TODAY: /^(?:lihat\s+|tampil\s+|show\s+|daftar\s+)?(?:task|todo)\s*(?:hari ini|today|sekarang)$/i,
+  // lihat task / lihat task hari ini / jadwal hari ini / fokus hari ini (anchored to avoid false matches in task text)
+  LIST_TODAY: /^(?:lihat\s+|tampil\s+|show\s+|daftar\s+|cek\s+)?(?:task|todo|jadwal|fokus)\s*(?:hari\s+ini|today|sekarang)?$/i,
   LIST_WEEK:  /^(?:lihat\s+|tampil\s+|show\s+|daftar\s+)?(?:task|todo)\s*(?:minggu ini|week)$|^(?:weekly\s+task|weekly\s+todo)$/i,
   LIST_ALL:   /^(?:lihat|tampil|show)\s+(?:semua\s+)?(?:task|todo)$|^(?:daftar\s+task|daftar\s+todo)$/i,
   LIST_INBOX: /^(?:lihat\s+|tampil\s+|show\s+|daftar\s+)?(?:inbox|rencana|penampungan)$/i,

@@ -1084,3 +1084,179 @@ select option { background: var(--bg-surface); }
   .header-stats { display: none; }
   .form-row, .form-row-three { grid-template-columns: 1fr; }
 }
+
+/* ─── Mission Button ─────────────────────────────────────────────────────────── */
+.btn-mission {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #fff;
+  border: none;
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.35);
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+.btn-mission:hover {
+  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.5);
+  transform: translateY(-1px);
+  background: linear-gradient(135deg, #fbbf24, #f59e0b);
+}
+
+/* ─── Mission Modal ──────────────────────────────────────────────────────────── */
+.mission-modal-inner {
+  max-width: 680px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+.mission-body {
+  overflow-y: auto;
+  max-height: calc(88vh - 140px);
+  gap: 24px;
+}
+
+/* Tip Card */
+.mission-tip-card {
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  border: 1px solid #fcd34d;
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  position: relative;
+}
+.mission-tip-label {
+  font-family: 'Outfit', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  color: #92400e;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  width: 100%;
+  margin-bottom: 2px;
+}
+.mission-tip-text {
+  font-size: 13px;
+  font-weight: 500;
+  color: #78350f;
+  line-height: 1.55;
+  flex: 1;
+  min-width: 200px;
+  transition: opacity 0.15s ease;
+}
+.mission-tip-refresh {
+  background: rgba(146, 64, 14, 0.12);
+  border: 1px solid rgba(146, 64, 14, 0.2);
+  border-radius: 99px;
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 12px;
+  cursor: pointer;
+  transition: all var(--transition);
+  white-space: nowrap;
+  align-self: center;
+}
+.mission-tip-refresh:hover {
+  background: rgba(146, 64, 14, 0.22);
+  transform: rotate(-15deg) scale(1.05);
+}
+
+/* Section Title */
+.mission-section-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+  letter-spacing: 0.2px;
+}
+
+/* Habit Grid */
+.mission-habit-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mission-habit-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  transition: all var(--transition);
+}
+.mission-habit-card:hover {
+  box-shadow: var(--shadow);
+  transform: translateX(2px);
+}
+.mission-habit-card.h-private { border-left: 3px solid #6366f1; }
+.mission-habit-card.h-public  { border-left: 3px solid #10b981; }
+.mission-habit-card.h-renewal { border-left: 3px solid #f59e0b; }
+
+.habit-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 99px;
+  background: var(--bg-base);
+  color: var(--text-secondary);
+  font-family: 'Outfit', sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.h-private .habit-num { background: #eef2ff; color: #4f46e5; }
+.h-public  .habit-num { background: #d1fae5; color: #059669; }
+.h-renewal .habit-num { background: #fef3c7; color: #d97706; }
+
+.habit-content { flex: 1; }
+.habit-name {
+  font-family: 'Outfit', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 3px;
+}
+.habit-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.5;
+  margin-bottom: 4px;
+}
+.habit-link-q {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+/* Matrix Map */
+.mission-matrix-map { margin-top: 4px; }
+.matrix-map-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.mm-cell {
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+}
+.mm-cell strong { display: block; font-family: 'Outfit', sans-serif; font-size: 13px; margin-bottom: 4px; }
+.mm-q1 { background: var(--q1-dim); border-color: rgba(244, 63, 94, 0.2); }
+.mm-q1 strong { color: var(--q1); }
+.mm-q2 { background: var(--q2-dim); border-color: rgba(16, 185, 129, 0.2); }
+.mm-q2 strong { color: var(--q2); }
+.mm-q3 { background: var(--q3-dim); border-color: rgba(245, 158, 11, 0.2); }
+.mm-q3 strong { color: var(--q3); }
+.mm-q4 { background: var(--q4-dim); border-color: rgba(100, 116, 139, 0.2); }
+.mm-q4 strong { color: var(--q4); }
+

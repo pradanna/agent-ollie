@@ -42,6 +42,9 @@
     </div>
 
     <div class="header-actions">
+      <button class="btn btn-mission btn-sm" id="mission-btn" title="7 Habits — Misi & Tips">
+        🧭 Misi
+      </button>
       <button class="btn btn-primary btn-sm" id="add-task-global">
         ＋ Task Baru
       </button>
@@ -359,6 +362,8 @@
     </div>
 
   </div>
+</div><!-- /#plan-modal -->
+
 <!-- ── Modal: Merge Projects ─────────────────────────────────────────── -->
 <div class="modal-overlay" id="merge-modal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="merge-modal-title">
@@ -386,6 +391,115 @@
     <div class="modal-footer">
       <button class="btn btn-ghost" id="merge-cancel-btn">Batal</button>
       <button class="btn btn-primary" id="merge-submit-btn">Gabungkan</button>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── Modal: 7 Habits Mission ─────────────────────────────────────────── -->
+<div class="modal-overlay" id="mission-modal">
+  <div class="modal mission-modal-inner" role="dialog" aria-modal="true" aria-labelledby="mission-modal-title">
+
+    <div class="modal-header">
+      <h2 id="mission-modal-title">🧭 Misi & 7 Habits</h2>
+      <button class="modal-close" id="mission-modal-close" aria-label="Tutup">✕</button>
+    </div>
+
+    <div class="modal-body mission-body">
+
+      <!-- Tip of the day -->
+      <div class="mission-tip-card" id="mission-tip-card">
+        <div class="mission-tip-label">💡 Tips Hari Ini</div>
+        <div class="mission-tip-text" id="mission-tip-text">Memuat tips...</div>
+        <button class="mission-tip-refresh" id="mission-tip-refresh" title="Tips lain">🔄 Tips Lain</button>
+      </div>
+
+      <!-- Habits List -->
+      <div class="mission-habits">
+        <h3 class="mission-section-title">📘 7 Kebiasaan Manusia Efektif</h3>
+        <div class="mission-habit-grid">
+
+          <div class="mission-habit-card h-private">
+            <div class="habit-num">1</div>
+            <div class="habit-content">
+              <div class="habit-name">Be Proactive</div>
+              <div class="habit-desc">Ambil tanggung jawab atas hidupmu. Respons, bukan reaksi. Fokus pada lingkaran pengaruhmu, bukan kekhawatiran.</div>
+              <div class="habit-link-q">→ Terapkan: Pilih task Q2 sebelum Q3 mengambil alih</div>
+            </div>
+          </div>
+
+          <div class="mission-habit-card h-private">
+            <div class="habit-num">2</div>
+            <div class="habit-content">
+              <div class="habit-name">Begin with the End in Mind</div>
+              <div class="habit-desc">Mulai dengan bayangan akhir. Definisikan visi, nilai, dan misi pribadimu sebelum bertindak.</div>
+              <div class="habit-link-q">→ Terapkan: Buat Personal Mission Statement. Tempel di atas meja.</div>
+            </div>
+          </div>
+
+          <div class="mission-habit-card h-private">
+            <div class="habit-num">3</div>
+            <div class="habit-content">
+              <div class="habit-name">Put First Things First</div>
+              <div class="habit-desc">Prioritaskan Q2 — hal penting tapi tidak mendesak. Ini adalah kuadran pertumbuhan sejati.</div>
+              <div class="habit-link-q">→ Terapkan: Blokir waktu Q2 setiap minggu di kalender</div>
+            </div>
+          </div>
+
+          <div class="mission-habit-card h-public">
+            <div class="habit-num">4</div>
+            <div class="habit-content">
+              <div class="habit-name">Think Win-Win</div>
+              <div class="habit-desc">Cari solusi yang menguntungkan semua pihak. Bukan kompetisi, tapi kolaborasi.</div>
+              <div class="habit-link-q">→ Terapkan: Sebelum meeting, tanya: apa win-win di sini?</div>
+            </div>
+          </div>
+
+          <div class="mission-habit-card h-public">
+            <div class="habit-num">5</div>
+            <div class="habit-content">
+              <div class="habit-name">Seek First to Understand</div>
+              <div class="habit-desc">Dengarkan untuk memahami, bukan untuk membalas. Empati sebelum nasihat.</div>
+              <div class="habit-link-q">→ Terapkan: Dalam diskusi, ulangi dulu apa yang kamu dengar</div>
+            </div>
+          </div>
+
+          <div class="mission-habit-card h-public">
+            <div class="habit-num">6</div>
+            <div class="habit-content">
+              <div class="habit-name">Synergize</div>
+              <div class="habit-desc">Kolaborasi menghasilkan hasil lebih besar dari jumlah bagian-bagiannya. Hargai perbedaan.</div>
+              <div class="habit-link-q">→ Terapkan: Libatkan orang lain dalam proyek Q2-mu</div>
+            </div>
+          </div>
+
+          <div class="mission-habit-card h-renewal">
+            <div class="habit-num">7</div>
+            <div class="habit-content">
+              <div class="habit-name">Sharpen the Saw</div>
+              <div class="habit-desc">Perbarui dirimu di 4 dimensi: Fisik, Mental, Sosial/Emosi, Spiritual. Ini sumber semua kebiasaan lainnya.</div>
+              <div class="habit-link-q">→ Terapkan: Jadwalkan waktu belajar, olahraga, refleksi tiap minggu</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Eisenhower ↔ Habits Map -->
+      <div class="mission-matrix-map">
+        <h3 class="mission-section-title">🗺️ Peta Eisenhower ↔ 7 Habits</h3>
+        <div class="matrix-map-grid">
+          <div class="mm-cell mm-q1"><strong>Q1 🔴</strong><br>Crisis mode → Proaktif ↑ untuk mengurangi Q1</div>
+          <div class="mm-cell mm-q2"><strong>Q2 🟢</strong><br>Growth zone → Habit 2 & 3: Visi + Perencanaan</div>
+          <div class="mm-cell mm-q3"><strong>Q3 🟡</strong><br>Delegasi → Habit 4 & 5: Win-Win + Mendengar</div>
+          <div class="mm-cell mm-q4"><strong>Q4 ⚫</strong><br>Eliminasi → Waktu untuk Habit 7: Sharpen the Saw</div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn btn-ghost" id="mission-close-btn">Tutup</button>
     </div>
 
   </div>

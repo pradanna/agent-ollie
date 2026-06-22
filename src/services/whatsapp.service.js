@@ -184,8 +184,25 @@ async function executeTodoCommand(command, params = {}) {
     switch (command) {
 
       case 'todo_add': {
-        const task = await todoService.createTask(params);
-        const q    = todoService.QUADRANT_LABELS[task.quadrant];
+        const taskOrTasks = await todoService.createTask(params);
+        if (Array.isArray(taskOrTasks)) {
+          const lines = taskOrTasks.map(t => {
+            const q = todoService.QUADRANT_LABELS[t.quadrant] || '📥 Inbox';
+            const cat = t.category ? ` [${t.category}]` : '';
+            const due = t.due_date
+              ? ` 📅 ${new Date(t.due_date).toLocaleDateString('id-ID')}`
+              : '';
+            return `• *[${t.id}]* ${t.title}${cat} (${q}${due})`;
+          }).join('\n');
+          return (
+            `✅ *${taskOrTasks.length} Task berhasil ditambahkan!*\n\n` +
+            `${lines}\n\n` +
+            `_Semangat, Kapten! Satu langkah lebih dekat ke tujuan! 💪_`
+          );
+        }
+
+        const task = taskOrTasks;
+        const q    = todoService.QUADRANT_LABELS[task.quadrant] || '📥 Inbox';
         const cat  = task.category ? ` [${task.category}]` : '';
         const due  = task.due_date
           ? ` 📅 ${new Date(task.due_date).toLocaleDateString('id-ID')}`
@@ -208,7 +225,7 @@ async function executeTodoCommand(command, params = {}) {
           title = `📋 *Inbox / Rencana*`;
         } else if (f === 'today') {
           tasks = await todoService.getDailyTasks();
-          title = `📋 *Task Hari Ini*`;
+          title = `🎯 *Fokus Hari Ini*`;
         } else if (f === 'week') {
           tasks = await todoService.getWeeklyTasks();
           title = `📋 *Task Minggu Ini*`;
@@ -221,7 +238,7 @@ async function executeTodoCommand(command, params = {}) {
           title = `📋 *${todoService.QUADRANT_LABELS[q]}*`;
         } else {
           tasks = await todoService.getDailyTasks();
-          title = `📋 *Task Aktif*`;
+          title = `🎯 *Fokus Hari Ini*`;
         }
 
         return todoService.formatTaskList(tasks, title);
